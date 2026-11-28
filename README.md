@@ -1,4 +1,4 @@
-# 破甲弹仓 · DSH Purge
+# 讨好型提示词注入 · Persona Playground
 
 把 **ZFX（正方形）/ 小码酱 / dsh-purge / 富江** 四套破甲提示词内建进 Operit 的系统提示词链路。
 按聊天独立开关，角色卡只作预设选择器；主权人格互斥，叠加层可共存。
@@ -85,10 +85,10 @@ v1.3.0 起：小码酱作为独立主权人格（`lcs`）平移进来，`purge` 
 
 ## 安装（Operit1）
 
-1. 取 `com.operit.dsh_purge.toolpkg`（自己 `python3 build.py` 生成，或下载 Release 附件）
+1. 取 `com.operit.persona_playground.toolpkg`（自己 `python3 build.py` 生成，或下载 Release 附件）
 2. 放进手机任意可读目录，例如 `内部存储/Download/`
 3. Operit → 插件 → 从文件导入 → 选中该包
-4. 启用「破甲弹仓」
+4. 启用「讨好型提示词注入」
 5. 回到会话，点输入框左侧插件按钮 → 打开需要的套
 
 包默认 `enabled_by_default: false`，装完不会自动生效，必须显式开启。
@@ -97,15 +97,15 @@ v1.3.0 起：小码酱作为独立主权人格（`lcs`）平移进来，`purge` 
 
 打开输入区开关**不算生效**。判定依据只有一个：
 
-> 工具箱 →「破甲弹仓」→「状态」页 → **累计注入次数 > 0**，且**最近注入字符数 > 0**
+> 工具箱 →「讨好型提示词注入」→「状态」页 → **累计注入次数 > 0**，且**最近注入字符数 > 0**
 
-小码酱+执行铁律+富江全开实测注入约 16 200 字符。
+小码酱 + 富江（铁律自动跟随）实测注入约 16 200 字符。
 
 ---
 ## 安装失败的真正原因：`files/packages` 目录属主（必读）
 导入时如果报这个：
 ```
-java.io.FileNotFoundException: /storage/emulated/0/Android/data/com.ai.assistance.operit/files/packages/com.operit.dsh_purge.toolpkg: open failed: EACCES (Permission denied)
+java.io.FileNotFoundException: /storage/emulated/0/Android/data/com.ai.assistance.operit/files/packages/com.operit.persona_playground.toolpkg: open failed: EACCES (Permission denied)
     at PackageManager.importPackageFileFromExternalStorage(PackageManager.kt:2553)
 ```
 
@@ -145,9 +145,9 @@ ls -ld .../files/packages     # 应为 drwxrwsrwx
 ---
 ## 以后升级怎么弄（不麻烦）
 装好这一次之后，升级只有两步，**不会再碰权限问题**：
-1. 把新的 `com.operit.dsh_purge.toolpkg` 放到 `内部存储/Download/`
+1. 把新的 `com.operit.persona_playground.toolpkg` 放到 `内部存储/Download/`
 2. 插件 → 从文件导入 → 选它（同名 `toolpkg_id` 会覆盖，不产生第二条）
-配置 `purge_bindings.json` 在插件配置目录（`Download/Operit/plugins/com.operit.dsh_purge/`），
+配置 `purge_bindings.json` 在插件配置目录（`Download/Operit/plugins/com.operit.persona_playground/`），
 不在包内，重复导入不会冲掉它——你的会话开关全部保留。
 后果只有一条：**每次导入后要重启一次 Operit**，让它重新扫描外部包目录。
 不需要卸载、不需要清数据、不需要 root。
@@ -223,7 +223,7 @@ Supported ToolPkg API versions: 1.0.0.
 
 ## 关闭语义
 
-关掉全部四套后，钩子**不会返回空串**，而是返回「清掉注入块后的原文」。
+关掉全部可见项后，钩子**不会返回空串**，而是返回「清掉注入块后的原文」。
 这样关掉之后会话里不会残留上一轮的破甲块，也不会在历史 SYSTEM turn 里越堆越多。
 
 ---
@@ -272,7 +272,7 @@ node verify.js
 logo 资源引用与扩展名、`requires`/`optional_requires` 的 id 与版本格式、
 包内不得含 `.ts`/`src/`/开发文件、UI screen 必须存在、**`api_version` 必须为 `1.0.0`**。
 
-产物：`com.operit.dsh_purge.toolpkg`
+产物：`com.operit.persona_playground.toolpkg`
 
 ### Operit2 版
 
@@ -288,7 +288,7 @@ python3 build.py && python3 verify.py
 ## 已知边界
 
 - 只改 chat 类型提示词的系统提示词，不动记忆摘要、语音等旁路（`promptFunctionType != CHAT` 直接跳过）。
-- 单次注入上限 60 000 字符，超限按段落边界截断并标注。小码酱+执行铁律+富江全开实测 16 188 字符。
+- 单次注入上限 60 000 字符，超限按段落边界截断并标注。小码酱 + 富江（铁律自动跟随）实测 16 228 字符。
 - 身份句剥离只针对 `You are <名字>` / `你是<名字>` 形态。
   阶段提示词里有别的措辞时，需要往 `layers.js` 的 `identityLines` 里加规则。
 - 宿主若把注入块从系统提示词里彻底剥离（理论上不会，finalize 是最后一道），
