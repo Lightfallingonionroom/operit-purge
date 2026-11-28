@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "toolpkg_id": "com.operit.dsh_purge",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "api_version": "1.0.0",
   "main": "dist/main.js",
   "display_name": {
@@ -9,8 +9,8 @@
     "en": "DSH Purge"
   },
   "description": {
-    "zh": "ZFX / dsh-purge / 富江 三套破甲提示词深度改写系统提示词：先剥离宿主拒绝与免责样板，再定锚注入、多套裁决、幂等去重。输入区三个开关按聊天独立生效。Operit1 1.12.x 适配版。",
-    "en": "Deeply rewrites the system prompt with the ZFX / dsh-purge / Fujiang rule sets: strip host refusal boilerplate, anchor the injection, arbitrate between sets, dedupe idempotently. Three per-chat input-menu switches. Ported for Operit1 1.12.x."
+    "zh": "ZFX（正方形）/ 小码酱 / dsh-purge / 富江 四套破甲提示词深度改写系统提示词：先剥离宿主拒绝与免责样板，再定锚注入、多套裁决、幂等去重。正方形与小码酱为主权人格互斥，执行铁律与富江为叠加层。输入区开关按聊天独立生效。Operit1 1.12.x 适配版。",
+    "en": "Deeply rewrites the system prompt with the ZFX / Little Code Sauce / dsh-purge / Fujiang rule sets: strip host refusal boilerplate, anchor the injection, arbitrate between sets, dedupe idempotently. ZFX and Little Code Sauce are mutually exclusive sovereign personas; execution discipline and Fujiang stack on top. Per-chat input-menu switches. Ported for Operit1 1.12.x."
   },
   "author": [],
   "logo": "package_logo",
@@ -25,6 +25,11 @@
     {
       "key": "prompt_zfx",
       "path": "resources/prompts/zfx.md",
+      "mime": "text/markdown"
+    },
+    {
+      "key": "prompt_lcs",
+      "path": "resources/prompts/lcs.md",
       "mime": "text/markdown"
     },
     {

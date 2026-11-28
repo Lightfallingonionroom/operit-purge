@@ -54,6 +54,9 @@ def collect(root: Path) -> list[Path]:
             continue
         if rel.name in EXCLUDE_FILES:
             continue
+        # 测试脚本一律不进包（test.js / test-host.js / test-e2e.js / test-exclusive.js …）
+        if rel.name.startswith("test") and rel.suffix == ".js":
+            continue
         if rel.suffix in {".ts", ".map", ".toolpkg", ".py", ".md"} and rel.parts[0] != "resources":
             continue
         files.append(path)

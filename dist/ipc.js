@@ -9,5 +9,6 @@ exports.IPC_CARD_APPLY = exports.IPC_CARD_SET = exports.IPC_TOGGLE = exports.IPC
  */
 exports.IPC_STATE = "com.operit.dsh_purge.panel.state";
 exports.IPC_TOGGLE = "com.operit.dsh_purge.panel.toggle";
+exports.IPC_ENABLE_ALL = "com.operit.dsh_purge.panel.enableAll";
 exports.IPC_CARD_SET = "com.operit.dsh_purge.panel.card.set";
 exports.IPC_CARD_APPLY = "com.operit.dsh_purge.panel.card.apply";

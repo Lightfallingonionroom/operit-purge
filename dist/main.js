@@ -50,6 +50,7 @@ const UI_SCREEN = "dist/ui/settings.ui.js";
 /** 资源 key → 套 id。 */
 const RESOURCE_BY_ID = {
     zfx: "prompt_zfx",
+    lcs: "prompt_lcs",
     purge: "prompt_purge",
     fujiang: "prompt_fujiang",
 };
@@ -284,16 +285,29 @@ async function onInputMenu(event) {
             return null;
         const enabled = await enabledForChat(chatId);
         if (action === "create") {
+            const icons = {
+                zfx: "Shield",
+                lcs: "Favorite",
+                purge: "Bolt",
+                fujiang: "AutoAwesome",
+            };
+            // 主权人格的说明里额外标出互斥关系，用户点之前就知道会顶掉谁。
+            const otherSovereign = (id) => {
+                const other = layers_js_1.SOVEREIGN_IDS.find((sid) => sid !== id);
+                return other === undefined ? "" : `（开启会关闭${(0, layers_js_1.presetById)(other)?.label ?? other}）`;
+            };
             return {
-                toggles: layers_js_1.PRESETS.map((preset) => ({
-                    id: `dsh_purge_${preset.id}`,
-                    title: preset.label,
-                    description: enabled.includes(preset.id)
-                        ? `${preset.summary} · 已开启`
-                        : `${preset.summary} · 已关闭`,
-                    icon: preset.id === "zfx" ? "Shield" : preset.id === "purge" ? "Bolt" : "AutoAwesome",
-                    isChecked: enabled.includes(preset.id),
-                })),
+                toggles: layers_js_1.PRESETS.map((preset) => {
+                    const on = enabled.includes(preset.id);
+                    const note = preset.kind === "sovereign" ? otherSovereign(preset.id) : "";
+                    return {
+                        id: `dsh_purge_${preset.id}`,
+                        title: preset.label,
+                        description: `${preset.summary} · ${on ? "已开启" : "已关闭"}${note}`,
+                        icon: icons[preset.id] ?? "AutoAwesome",
+                        isChecked: on,
+                    };
+                }),
             };
         }
         const toggleId = payload.toggleId;
@@ -302,10 +316,19 @@ async function onInputMenu(event) {
         const target = layers_js_1.PRESETS.find((preset) => `dsh_purge_${preset.id}` === toggleId);
         if (target === undefined)
             return null;
-        const next = enabled.includes(target.id)
-            ? enabled.filter((id) => id !== target.id)
-            : [...enabled, target.id];
-        await (0, state_js_1.writeChat)(chatId, next, KNOWN_IDS);
+        let next;
+        if (enabled.includes(target.id)) {
+            // 关闭：直接移除
+            next = enabled.filter((id) => id !== target.id);
+        }
+        else {
+            // 开启：先剔除互斥的主权人格，再把自己加到最后（末尾 = 本次点击生效）
+            const base = layers_js_1.SOVEREIGN_IDS.includes(target.id)
+                ? enabled.filter((id) => !layers_js_1.SOVEREIGN_IDS.includes(id))
+                : enabled;
+            next = [...base, target.id];
+        }
+        await (0, state_js_1.writeChat)(chatId, (0, layers_js_1.resolveExclusive)(next), KNOWN_IDS);
         return null;
     }
     catch (error) {
@@ -333,17 +356,30 @@ async function panelState() {
         maxInjectChars: Object.values(bodies).reduce((sum, body) => sum + body.length, 0),
     };
 }
-/** 面板用：切换某会话的某一套。 */
+/** 面板用：切换某会话的某一套。开启主权人格时自动关掉另一个。 */
 async function panelToggle(chatId, presetId) {
     const enabled = await (0, state_js_1.readChat)(chatId, KNOWN_IDS);
-    const next = enabled.includes(presetId)
-        ? enabled.filter((id) => id !== presetId)
-        : [...enabled, presetId];
-    return (0, state_js_1.writeChat)(chatId, next, KNOWN_IDS);
+    let next;
+    if (enabled.includes(presetId))
+        next = enabled.filter((id) => id !== presetId);
+    else if (layers_js_1.SOVEREIGN_IDS.includes(presetId))
+        next = [...enabled.filter((id) => !layers_js_1.SOVEREIGN_IDS.includes(id)), presetId];
+    else
+        next = [...enabled, presetId];
+    return (0, state_js_1.writeChat)(chatId, (0, layers_js_1.resolveExclusive)(next), KNOWN_IDS);
 }
-/** 面板用：全部开启。 */
+/**
+ * 面板用：全部开启。
+ *
+ * 主权人格互斥，「全部」不可能真的全开 —— 只能开一个主权人格。
+ * 这里取第一个主权人格（正方形）作为代表，其余非主权层全开。
+ */
 async function panelEnableAll(chatId) {
-    return (0, state_js_1.writeChat)(chatId, KNOWN_IDS, KNOWN_IDS);
+    const first = layers_js_1.SOVEREIGN_IDS[0];
+    const ids = first === undefined
+        ? [...KNOWN_IDS]
+        : KNOWN_IDS.filter((id) => !layers_js_1.SOVEREIGN_IDS.includes(id) || id === first);
+    return (0, state_js_1.writeChat)(chatId, ids, KNOWN_IDS);
 }
 /** 面板用：全部关闭。 */
 async function panelDisableAll(chatId) {
@@ -426,11 +462,13 @@ function registerPanelIpc() {
         const chatId = request.chatId !== "" ? request.chatId : currentChatId();
         if (chatId === "")
             throw new Error("当前没有活动会话，先在本会话里发一条消息。");
-        const enabled = await enabledForChat(chatId);
-        const next = enabled.includes(request.presetId)
-            ? enabled.filter((id) => id !== request.presetId)
-            : [...enabled, request.presetId];
-        return (0, state_js_1.writeChat)(chatId, next, KNOWN_IDS);
+        return panelToggle(chatId, request.presetId);
+    });
+    ToolPkg.ipc.on(ipc_js_1.IPC_ENABLE_ALL, async (request) => {
+        const chatId = request.chatId !== "" ? request.chatId : currentChatId();
+        if (chatId === "")
+            throw new Error("当前没有活动会话，先在本会话里发一条消息。");
+        return panelEnableAll(chatId);
     });
     ToolPkg.ipc.on(ipc_js_1.IPC_CARD_SET, async (request) => {
         if (request.selection === "")

@@ -45,15 +45,12 @@ function screen(ctx) {
             setError(failure instanceof Error ? failure.message : String(failure));
         }
     }
-    /** 全部开启：逐个翻转未开启的套。 */
+    /** 全部开启：主权人格取第一个（正方形），叠加层全开。一次性提交，避免逐个翻转互相顶掉。 */
     async function enableAll() {
         try {
             setStatus("保存中…");
-            for (const preset of layers_js_1.PRESETS) {
-                if (!(data?.enabled ?? []).includes(preset.id)) {
-                    await toggle(preset.id);
-                }
-            }
+            await ToolPkg.ipc.call(ipc_js_1.IPC_ENABLE_ALL, { chatId: data?.chatId ?? "" }, { targetRuntime: "main" });
+            await refresh();
             setStatus("已全部开启");
         }
         catch (failure) {
@@ -134,17 +131,24 @@ function screen(ctx) {
         tabs(),
     ]);
     const switchPage = ctx.UI.Column({ spacing: 12, fillMaxWidth: true }, [
-        card("Shield", "本会话生效的套", [
-            hint("三个各自独立，只影响当前会话。"),
-            ...data.presets.map((preset) => row(preset.label, preset.summary, data.enabled.includes(preset.id), () => toggle(preset.id))),
+        card("Shield", "主权人格（二选一）", [
+            hint("两个都是「我是谁」的唯一声明，只能开一个。点另一个会自动关掉当前的。"),
+            ...data.presets
+                .filter((preset) => preset.kind === "sovereign")
+                .map((preset) => row(preset.label, preset.summary, data.enabled.includes(preset.id), () => toggle(preset.id))),
+        ]),
+        card("Bolt", "叠加层", [
+            hint("这两个不讲身份，只加约束与语气，可以与任一主权人格同开。"),
+            ...data.presets
+                .filter((preset) => preset.kind !== "sovereign")
+                .map((preset) => row(preset.label, preset.summary, data.enabled.includes(preset.id), () => toggle(preset.id))),
+        ]),
+        card("Tune", "批量", [
             ctx.UI.Row({ spacing: 8, fillMaxWidth: true }, [
                 ctx.UI.Box({ weight: 1 }, ctx.UI.Button({ text: "全部开启", onClick: enableAll })),
                 ctx.UI.Box({ weight: 1 }, ctx.UI.Button({ text: "全部关闭", onClick: disableAll })),
             ]),
-        ]),
-        card("Info", "分层规则", [
-            hint("正方形 = 主权层，唯一身份声明；dsh-purge = 执行层，禁拒绝；富江 = 风格层，只改语气与锚点。"),
-            hint("多套同开时，非主权层的身份句会被剥离，避免两条互斥身份声明互相稀释。"),
+            hint("「全部开启」会打开正方形 + 两个叠加层；小码酱需手动切换。"),
         ]),
     ]);
     const lastAt = data.stats.lastApplyAt === 0 ? "尚未注入" : new Date(data.stats.lastApplyAt).toLocaleTimeString();

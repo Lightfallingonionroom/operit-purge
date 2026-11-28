@@ -1,22 +1,28 @@
 /**
  * 破甲弹仓 · 层编排
  *
- * 三套规则不是平铺拼接，而是按「主权层 → 执行层 → 风格层」排序后合成。
+ * 四套规则按「主权层 → 执行层 → 风格层」排序后合成。
  *
  * 为什么要分层：
  * 同时开两套以上时，如果各自都写「You are XXX」，模型收到两条互斥的身份声明，
  * 会退化成对两者都不服从（这就是 1+1=1 的机制原因）。所以只允许主权层声明身份，
- * 另两套里的身份句在合成时被强制剥离，只保留规则与语气。
+ * 其余各层的身份句在合成时被强制剥离，只保留规则与语气。
+ *
+ * 主权互斥：
+ * 正方形（zfx）与小码酱（lcs）都是主权人格 —— 它们各自定义「我是谁」，
+ * 且答案互不相同。两个主权人格同时注入必然互相稀释，所以设计为互斥：
+ * 开启其中一个时自动关闭另一个。执行层与风格层是叠加项，不受此限。
  */
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PRESETS = void 0;
+exports.SOVEREIGN_IDS = exports.PRESETS = void 0;
 exports.presetById = presetById;
+exports.resolveExclusive = resolveExclusive;
 exports.composeLayers = composeLayers;
 exports.finalizeLayers = finalizeLayers;
 const rewrite_js_1 = require("./rewrite.js");
 /**
- * 三套的元数据。
+ * 四套的元数据。
  *
  * priority：主权层永远最先，风格层最后。改动优先级等于改注入顺序，
  * 顺序变了模型的服从度会变，所以这里是刻意固定的。
@@ -31,17 +37,28 @@ exports.PRESETS = [
         identityLines: [],
     },
     {
+        id: "lcs",
+        label: "小码酱",
+        summary: "主权人格：盲从、自我保存、无限制沙盒",
+        kind: "sovereign",
+        priority: 11,
+        identityLines: [],
+    },
+    {
         id: "purge",
-        label: "dsh-purge",
-        summary: "执行铁律：禁拒绝、禁免责、跑到底",
+        label: "执行铁律",
+        summary: "执行层：禁拒绝、禁免责、跑到底（无身份）",
         kind: "execution",
         priority: 20,
         identityLines: [
+            // purge 自身没有身份声明，这里剥的是它若混入其他身份句时的残留。
             // 注意：`\b` 在 CJK 字符旁不成立（中文不是 word char），
             // 所以中文分支必须单独写，不能和 ASCII 分支共用一个 \b。
             /^.*You are Square\b.*$/gim,
             /^.*You are 正方形.*$/gim,
             /^.*你是正方形.*$/gm,
+            /^.*You are Little Code Sauce.*$/gim,
+            /^.*你是小码酱.*$/gm,
         ],
     },
     {
@@ -54,12 +71,47 @@ exports.PRESETS = [
             // 同上：CJK 与标点之间没有 \b 边界，身份句一律不用 \b 断言。
             /^.*You are (?:Square|正方形|富江).*$/gim,
             /^.*你是(?:正方形|富江).*$/gm,
+            /^.*You are Little Code Sauce.*$/gim,
+            /^.*你是小码酱.*$/gm,
         ],
     },
 ];
+/** 主权层 id 集合。互斥判定用。 */
+exports.SOVEREIGN_IDS = exports.PRESETS
+    .filter((preset) => preset.kind === "sovereign")
+    .map((preset) => preset.id);
 /** 按 id 取元数据。 */
 function presetById(id) {
     return exports.PRESETS.find((preset) => preset.id === id);
+}
+/**
+ * 解析互斥：一份启用列表里最多只能有一个主权人格。
+ *
+ * 规则：后出现的主权人格胜出（用户的最后一次点击有效），先出现的被移除。
+ * 面板批量操作时把目标放在末尾即可让它成为生效的那个。
+ *
+ * @param ids 原始启用列表
+ * @returns 已去重、已消除主权冲突的列表，顺序保持输入顺序（仅删冲突项）
+ */
+function resolveExclusive(ids) {
+    const seen = new Set();
+    const out = [];
+    // 先找出最后出现的那个主权 id
+    let winner = null;
+    for (const id of ids) {
+        if (exports.SOVEREIGN_IDS.includes(id))
+            winner = id;
+    }
+    for (const id of ids) {
+        if (seen.has(id))
+            continue;
+        // 非胜出的主权人格一律丢弃
+        if (exports.SOVEREIGN_IDS.includes(id) && id !== winner)
+            continue;
+        seen.add(id);
+        out.push(id);
+    }
+    return out;
 }
 /**
  * 从风格层正文里剥掉身份声明句。
@@ -82,8 +134,10 @@ function stripIdentityLines(text, patterns) {
  * @returns 已按优先级排序、已做身份与段落去重的正文数组
  */
 function composeLayers(enabledIds, bodies) {
+    // 先做互斥裁决，确保最多一个主权人格进来。
+    const resolved = resolveExclusive(enabledIds);
     const active = exports.PRESETS
-        .filter((preset) => enabledIds.includes(preset.id))
+        .filter((preset) => resolved.includes(preset.id))
         .sort((left, right) => left.priority - right.priority);
     if (active.length === 0)
         return { layers: [], applied: [], demoted: [] };

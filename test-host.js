@@ -42,6 +42,7 @@ global.ToolPkg = {
     readResource: async (key) => {
         const map = {
             prompt_zfx: "resources/prompts/zfx.md",
+            prompt_lcs: "resources/prompts/lcs.md",
             prompt_purge: "resources/prompts/purge.md",
             prompt_fujiang: "resources/prompts/fujiang.md",
         };
@@ -181,9 +182,12 @@ t("开关全关时不注入破甲块", () => {});
 
     // 输入菜单 create
     r = await menuHook.function({ eventPayload: { action: "create", chatId: CHAT } });
-    assert.strictEqual(r.toggles.length, 3);
-    assert.ok(r.toggles.every((x) => x.isChecked === true));
-    passed += 1; console.log("  ok   输入菜单 create 返回 3 个开关且状态正确");
+    assert.strictEqual(r.toggles.length, 4);
+    // 主权人格互斥：此时 zfx 与 purge/fujiang 已开，lcs 未开
+    const byId = Object.fromEntries(r.toggles.map((t) => [t.id, t]));
+    assert.strictEqual(byId["dsh_purge_zfx"].isChecked, true);
+    assert.strictEqual(byId["dsh_purge_lcs"].isChecked, false);
+    passed += 1; console.log("  ok   输入菜单 create 返回 4 个开关且互斥状态正确");
 
     // chat view
     viewHook.function({ eventName: "view_opened", eventPayload: { chatId: CHAT, runtime: "main" } });
