@@ -33,7 +33,7 @@
 
 ## 安装
 
-1. 取 `com.operit.persona_playground.toolpkg`（自己 `python3 build.py` 生成，或下载 Release 附件）
+1. 取 `com.operit.persona_playground.toolpkg`（Release 附件里有）
 2. 放进手机任意可读目录，例如 `内部存储/Download/`
 3. Operit → 插件 → 从文件导入 → 选中该包
 4. 启用「讨好型提示词注入」
@@ -76,6 +76,7 @@
 ---
 
 ## 常见问题
+
 **导入的时候报 EACCES / Permission denied？**
 
 那说明安装目录的属主被改乱了，跟包本身无关。目录正常长这样：
@@ -93,7 +94,6 @@ chmod 2777 /storage/emulated/0/Android/data/com.ai.assistance.operit/files/packa
 
 **以后别往这个目录手动拷东西。** 它只该由 Operit 自己写。
 往 `内部存储/Download/` 里放文件是安全的，那里是共享存储，不碰应用私有目录。
-
 
 **装完看不到开关？**
 
