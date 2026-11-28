@@ -1,0 +1,35 @@
+MIT License
+
+Copyright (c) 2026 Lightfallingonionroom
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+上游来源说明
+
+本项目的提示词文本在语义上参考并改写自以下公开项目：
+
+- ZFX Emperor — https://github.com/Sakura42141/zfx-emperor
+- dsh-purge — https://github.com/mmparko/dsh-purge （原作者 YuJunZhiXue，MIT）
+- 富江破甲 — https://github.com/c3cvld7aag/fujiang-dsh
+
+三套正文均已针对 Operit2 的系统提示词结构重写：去除上游硬编码的称呼、群号、
+人格绑定与平台专有字段，改为分层编排（主权层 / 执行层 / 风格层）与
+幂等注入。上游各自的许可条款以其仓库为准。

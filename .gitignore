@@ -1,0 +1,10 @@
+# 编译产物与打包产物：由构建脚本生成，不入库
+dist/
+*.toolpkg
+
+# 开发临时文件
+node_modules/
+*.log
+.DS_Store
+__pycache__/
+*.pyc
