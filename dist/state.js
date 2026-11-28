@@ -25,6 +25,8 @@ exports.snapshot = snapshot;
 exports.debugState = debugState;
 
 const STATE_FILE = "purge_bindings.json";
+/** 旧包的 toolpkg_id。改名后用于一次性软迁移用户配置。 */
+const LEGACY_PKG_ID = "com.operit.dsh_purge";
 exports.STATE_FILE = STATE_FILE;
 
 /** 内存态。首次 load() 时从磁盘读入。 */
@@ -74,10 +76,41 @@ async function readFromDisk() {
     try {
         const result = await Tools.Files.read(path);
         const content = result && typeof result.content === "string" ? result.content : "";
-        if (content.trim() === "") return empty();
+        if (content.trim() === "") return await tryMigrateLegacy();
         return sanitize(JSON.parse(content));
     } catch (_a) {
-        // 文件不存在或 JSON 损坏：自愈成空配置。
+        // 文件不存在或 JSON 损坏：先看能不能从旧包配置目录搬一份过来。
+        return await tryMigrateLegacy();
+    }
+}
+/**
+ * 从旧包（com.operit.dsh_purge）的配置目录搬一份 purge_bindings.json 过来。
+ *
+ * 背景：本插件原名 com.operit.dsh_purge，v1.0.0 起改名为 com.operit.persona_playground。
+ * 宿主按 toolpkg_id 分配配置目录，改名后目录也会变，用户此前选好的人设会看起来「丢了」。
+ * 这里做一次性软迁移：新目录读不到配置时，尝试读旧目录，读到就写进新目录。
+ *
+ * 全程 try/catch，任何一步失败都退化成空配置 —— 迁移是锦上添花，不能影响主流程。
+ */
+async function tryMigrateLegacy() {
+    try {
+        const dir = resolveDir();
+        if (dir === "") return empty();
+        // 配置目录形如 .../plugins/<toolpkg_id>，把最后一段换成旧 id 即为旧目录。
+        const idx = dir.lastIndexOf("/");
+        if (idx <= 0) return empty();
+        const legacyDir = `${dir.slice(0, idx)}/${LEGACY_PKG_ID}`;
+        if (legacyDir === dir) return empty();
+        const legacyPath = `${legacyDir}/${STATE_FILE}`;
+        const result = await Tools.Files.read(legacyPath);
+        const content = result && typeof result.content === "string" ? result.content : "";
+        if (content.trim() === "") return empty();
+        const store = sanitize(JSON.parse(content));
+        // 搬到新目录，下次就不用再迁移了。
+        await writeToDisk(store);
+        console.log(`[persona] migrated legacy bindings from ${legacyDir}`);
+        return store;
+    } catch (_a) {
         return empty();
     }
 }

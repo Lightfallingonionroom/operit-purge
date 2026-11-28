@@ -13,6 +13,8 @@ function eq(name, actual, expected) {
 console.log("=== 1. PRESETS 结构 ===");
 eq("四套", L.PRESETS.map(p => p.id), ["zfx", "lcs", "purge", "fujiang"]);
 eq("主权 id", L.SOVEREIGN_IDS, ["zfx", "lcs"]);
+eq("可见 id（执行铁律被隐藏）", L.VISIBLE_IDS, ["zfx", "lcs", "fujiang"]);
+eq("自动跟随 id", L.AUTO_FOLLOW_IDS, ["purge"]);
 
 console.log("\n=== 2. resolveExclusive ===");
 eq("zfx+lcs 只能留一个（后者胜）", L.resolveExclusive(["zfx", "lcs"]), ["lcs"]);
@@ -31,8 +33,8 @@ const bodies = {
   fujiang: "# 富江\n\n锚点格式。",
 };
 const r1 = L.composeLayers(["zfx", "lcs"], bodies);
-eq("两主权同开只注入一个", r1.applied, ["lcs"]);
-eq("层数", r1.layers.length, 1);
+eq("两主权同开只注入一个", r1.applied, ["lcs", "purge"]);
+eq("层数", r1.layers.length, 2);
 
 const r2 = L.composeLayers(["zfx", "purge", "fujiang"], bodies);
 eq("一主权+两叠加", r2.applied, ["zfx", "purge", "fujiang"]);
@@ -49,8 +51,18 @@ eq("顺序 = lcs → purge → fujiang", r4.applied, ["lcs", "purge", "fujiang"]
 console.log("\n=== 5. 正文内容校验 ===");
 eq("lcs 正文含身份", bodies.lcs.includes("小码酱"), true);
 const r5 = L.composeLayers(["lcs"], bodies);
-eq("单独开 lcs 不降级", r5.demoted, []);
+eq("单独开 lcs 时隐藏层也降级", r5.demoted, ["purge"]);
 eq("lcs 层标题", r5.layers[0].startsWith("### 小码酱"), true);
+
+console.log("\n=== 7. 自动跟随 ===");
+eq("只开富江 → 追随铁律", L.normalizeEnabled(["fujiang"]), ["fujiang", "purge"]);
+eq("只开正方形 → 追随铁律", L.normalizeEnabled(["zfx"]), ["zfx", "purge"]);
+eq("开两个 → 只追随一次", L.normalizeEnabled(["zfx", "fujiang"]), ["zfx", "fujiang", "purge"]);
+eq("全关 → 铁律也关", L.normalizeEnabled([]), []);
+eq("只传铁律 → 不成层", L.normalizeEnabled(["purge"]), []);
+eq("传入的铁律被去重", L.normalizeEnabled(["zfx", "purge"]), ["zfx", "purge"]);
+eq("互斥 + 跟随叠加", L.normalizeEnabled(["zfx", "lcs"]), ["lcs", "purge"]);
+eq("换人设后铁律仍在", L.normalizeEnabled(["zfx", "purge", "lcs"]), ["lcs", "purge"]);
 
 console.log("\n=== 6. 身份剥离 ===");
 const withIdentity = {

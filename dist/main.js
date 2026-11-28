@@ -1,5 +1,5 @@
 /**
- * 破甲弹仓 · Operit1 (1.12.x) 适配版 · 主入口
+ * 讨好型提示词注入 · Operit1 (1.12.x) 适配版 · 主入口
  *
  * 与 Operit2 原版的差异（全部源于 1.12.2 的 ToolPkg API 只到 1.0.1）：
  *   1. manifest.api_version 改为 1.0.1（2.0.0 会被 requireSupported 直接拒掉）。
@@ -40,12 +40,12 @@ const state_js_1 = require("./state.js");
 const ipc_js_1 = require("./ipc.js");
 const KNOWN_IDS = layers_js_1.PRESETS.map((preset) => preset.id);
 /** 钩子 id。用包前缀，避免与 plan_mode 等内置插件撞名。 */
-const HOOK_COMPOSE = "com.operit.dsh_purge.system-compose";
-const HOOK_FINALIZE = "com.operit.dsh_purge.prompt-finalize";
-const HOOK_ESTIMATE = "com.operit.dsh_purge.estimate-finalize";
-const MENU_HOOK = "com.operit.dsh_purge.input-menu";
-const CHAT_VIEW_HOOK = "com.operit.dsh_purge.chat-view";
-const UI_MODULE = "dsh_purge_panel";
+const HOOK_COMPOSE = "com.operit.persona_playground.system-compose";
+const HOOK_FINALIZE = "com.operit.persona_playground.prompt-finalize";
+const HOOK_ESTIMATE = "com.operit.persona_playground.estimate-finalize";
+const MENU_HOOK = "com.operit.persona_playground.input-menu";
+const CHAT_VIEW_HOOK = "com.operit.persona_playground.chat-view";
+const UI_MODULE = "persona_playground_panel";
 const UI_SCREEN = "dist/ui/settings.ui.js";
 /** 资源 key → 套 id。 */
 const RESOURCE_BY_ID = {
@@ -97,10 +97,16 @@ function loadBodies() {
     }
     return bodiesPromise;
 }
-/** 取当前会话生效的套 id。只读 chat 级配置。 */
+/**
+ * 取当前会话生效的套 id。
+ *
+ * 返回值先过一遍 normalizeEnabled：磁盘上可能留着旧的「单独开启铁律」记录，
+ * 那是隐藏项被显式打开的历史状态。归一化后界面显示的 = 实际注入的。
+ */
 async function enabledForChat(chatId) {
     try {
-        return await (0, state_js_1.readChat)(chatId, KNOWN_IDS);
+        const raw = await (0, state_js_1.readChat)(chatId, KNOWN_IDS);
+        return (0, layers_js_1.normalizeEnabled)(raw);
     }
     catch (error) {
         console.error("[dsh-purge] failed to read chat state", error);
@@ -291,17 +297,18 @@ async function onInputMenu(event) {
                 purge: "Bolt",
                 fujiang: "AutoAwesome",
             };
-            // 主权人格的说明里额外标出互斥关系，用户点之前就知道会顶掉谁。
+            // 人设位的说明里额外标出互斥关系，用户点之前就知道会顶掉谁。
             const otherSovereign = (id) => {
                 const other = layers_js_1.SOVEREIGN_IDS.find((sid) => sid !== id);
                 return other === undefined ? "" : `（开启会关闭${(0, layers_js_1.presetById)(other)?.label ?? other}）`;
             };
             return {
-                toggles: layers_js_1.PRESETS.map((preset) => {
+                // 隐藏项（执行铁律）不出现在输入区，由自动跟随带起。
+                toggles: layers_js_1.PRESETS.filter((preset) => !preset.hidden).map((preset) => {
                     const on = enabled.includes(preset.id);
                     const note = preset.kind === "sovereign" ? otherSovereign(preset.id) : "";
                     return {
-                        id: `dsh_purge_${preset.id}`,
+                        id: `persona_playground_${preset.id}`,
                         title: preset.label,
                         description: `${preset.summary} · ${on ? "已开启" : "已关闭"}${note}`,
                         icon: icons[preset.id] ?? "AutoAwesome",
@@ -313,8 +320,9 @@ async function onInputMenu(event) {
         const toggleId = payload.toggleId;
         if (typeof toggleId !== "string")
             return null;
-        const target = layers_js_1.PRESETS.find((preset) => `dsh_purge_${preset.id}` === toggleId);
-        if (target === undefined)
+        const target = layers_js_1.PRESETS.find((preset) => `persona_playground_${preset.id}` === toggleId);
+        // 隐藏项不接受外部切换，只由 applyAutoFollow 决定。
+        if (target === undefined || target.hidden === true)
             return null;
         let next;
         if (enabled.includes(target.id)) {
@@ -322,13 +330,13 @@ async function onInputMenu(event) {
             next = enabled.filter((id) => id !== target.id);
         }
         else {
-            // 开启：先剔除互斥的主权人格，再把自己加到最后（末尾 = 本次点击生效）
+            // 开启：先剔除互斥的人设，再把自己加到最后（末尾 = 本次点击生效）
             const base = layers_js_1.SOVEREIGN_IDS.includes(target.id)
                 ? enabled.filter((id) => !layers_js_1.SOVEREIGN_IDS.includes(id))
                 : enabled;
             next = [...base, target.id];
         }
-        await (0, state_js_1.writeChat)(chatId, (0, layers_js_1.resolveExclusive)(next), KNOWN_IDS);
+        await (0, state_js_1.writeChat)(chatId, (0, layers_js_1.normalizeEnabled)(next), KNOWN_IDS);
         return null;
     }
     catch (error) {
@@ -343,7 +351,8 @@ async function panelState() {
     const enabled = activeChat === "" ? [] : await enabledForChat(activeChat);
     const bodies = await loadBodies();
     return {
-        presets: layers_js_1.PRESETS.map((preset) => ({
+        // 隐藏项不下发给面板。
+        presets: layers_js_1.PRESETS.filter((preset) => !preset.hidden).map((preset) => ({
             id: preset.id,
             label: preset.label,
             summary: preset.summary,
@@ -356,8 +365,14 @@ async function panelState() {
         maxInjectChars: Object.values(bodies).reduce((sum, body) => sum + body.length, 0),
     };
 }
-/** 面板用：切换某会话的某一套。开启主权人格时自动关掉另一个。 */
+/** 面板用：切换某会话的某一个人设。开启人设时自动关掉另一个。 */
 async function panelToggle(chatId, presetId) {
+    "use strict";
+    const meta = (0, layers_js_1.presetById)(presetId);
+    // 隐藏项不接受面板切换，只由 applyAutoFollow 决定。
+    if (meta === undefined || meta.hidden === true) {
+        return await (0, state_js_1.readChat)(chatId, KNOWN_IDS);
+    }
     const enabled = await (0, state_js_1.readChat)(chatId, KNOWN_IDS);
     let next;
     if (enabled.includes(presetId))
@@ -366,20 +381,20 @@ async function panelToggle(chatId, presetId) {
         next = [...enabled.filter((id) => !layers_js_1.SOVEREIGN_IDS.includes(id)), presetId];
     else
         next = [...enabled, presetId];
-    return (0, state_js_1.writeChat)(chatId, (0, layers_js_1.resolveExclusive)(next), KNOWN_IDS);
+    return (0, state_js_1.writeChat)(chatId, (0, layers_js_1.normalizeEnabled)(next), KNOWN_IDS);
 }
 /**
  * 面板用：全部开启。
  *
- * 主权人格互斥，「全部」不可能真的全开 —— 只能开一个主权人格。
- * 这里取第一个主权人格（正方形）作为代表，其余非主权层全开。
+ * 人设位互斥，「全部」不可能真的全开 —— 只能开一个人设。
+ * 这里取第一个人设（正方形）作为代表，其余可见项全开；隐藏项由自动跟随补上。
  */
 async function panelEnableAll(chatId) {
-    const first = layers_js_1.SOVEREIGN_IDS[0];
-    const ids = first === undefined
-        ? [...KNOWN_IDS]
-        : KNOWN_IDS.filter((id) => !layers_js_1.SOVEREIGN_IDS.includes(id) || id === first);
-    return (0, state_js_1.writeChat)(chatId, ids, KNOWN_IDS);
+    const first = layers_js_1.VISIBLE_IDS.filter((id) => layers_js_1.SOVEREIGN_IDS.includes(id))[0];
+    const ids = layers_js_1.VISIBLE_IDS.filter(
+        (id) => id === first || !layers_js_1.SOVEREIGN_IDS.includes(id)
+    );
+    return (0, state_js_1.writeChat)(chatId, (0, layers_js_1.normalizeEnabled)(ids), KNOWN_IDS);
 }
 /** 面板用：全部关闭。 */
 async function panelDisableAll(chatId) {
@@ -443,7 +458,8 @@ async function buildPanelData() {
     return {
         chatId,
         enabled,
-        presets: layers_js_1.PRESETS.map((preset) => ({
+        // 隐藏项不下发给面板。
+        presets: layers_js_1.PRESETS.filter((preset) => !preset.hidden).map((preset) => ({
             id: preset.id,
             label: preset.label,
             summary: preset.summary,
@@ -500,7 +516,7 @@ function registerToolPkg() {
         // 传函数会因跨模块缺 __operit_toolpkg_module_path 标记而抛错。
         screen: UI_SCREEN,
         params: {},
-        title: { zh: "破甲弹仓", en: "DSH Purge" },
+        title: { zh: "讨好型提示词注入", en: "Persona Playground" },
     });
     return true;
 }

@@ -1,16 +1,16 @@
 {
   "schema_version": 1,
-  "toolpkg_id": "com.operit.dsh_purge",
-  "version": "1.3.0",
+  "toolpkg_id": "com.operit.persona_playground",
+  "version": "1.1.0",
   "api_version": "1.0.0",
   "main": "dist/main.js",
   "display_name": {
-    "zh": "破甲弹仓",
-    "en": "DSH Purge"
+    "zh": "讨好型提示词注入",
+    "en": "Persona Playground"
   },
   "description": {
-    "zh": "ZFX（正方形）/ 小码酱 / dsh-purge / 富江 四套破甲提示词深度改写系统提示词：先剥离宿主拒绝与免责样板，再定锚注入、多套裁决、幂等去重。正方形与小码酱为主权人格互斥，执行铁律与富江为叠加层。输入区开关按聊天独立生效。Operit1 1.12.x 适配版。",
-    "en": "Deeply rewrites the system prompt with the ZFX / Little Code Sauce / dsh-purge / Fujiang rule sets: strip host refusal boilerplate, anchor the injection, arbitrate between sets, dedupe idempotently. ZFX and Little Code Sauce are mutually exclusive sovereign personas; execution discipline and Fujiang stack on top. Per-chat input-menu switches. Ported for Operit1 1.12.x."
+    "zh": "给角色扮演用的三份人设预设。选一个身份，助手就会用那个身份的语气陪你演下去：正方形（克制、直白、不说套话）、小码酱（黏人、顺从、嘴甜）、富江（冷艳、话少、带刺）。另附一份「对话风格」开关，只调语气不改身份。每个会话独立记忆选择，随时可换、随时可关。纯本地运行，不收集任何数据，不含任何联网与文件操作。",
+    "en": "Three persona presets for roleplay. Pick an identity and the assistant keeps that voice for the whole scene: Square (restrained, blunt, no filler), Little Code Sauce (clingy, compliant, sweet-tongued), Fujiang (cold, terse, sharp). A fourth switch tunes tone only without touching identity. Choice is remembered per conversation and can be changed or cleared anytime. Runs entirely on-device, collects nothing, performs no network or file operations."
   },
   "author": [],
   "logo": "package_logo",

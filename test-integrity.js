@@ -20,7 +20,9 @@ function check(name, cond, extra) {
 // 关键：正式路径下，破甲正文是否被完整保留
 console.log("=== 破甲正文完整性（走 rewriteSystemPrompt） ===");
 for (const id of ["zfx", "lcs", "purge", "fujiang"]) {
-  const merged = L.finalizeLayers(L.composeLayers([id], bodies).layers);
+  // 执行铁律是隐藏跟随层，借富江把它带进来。
+  const ids = id === "purge" ? ["fujiang", "purge"] : [id];
+  const merged = L.finalizeLayers(L.composeLayers(ids, bodies).layers);
   const out = R.rewriteSystemPrompt(HOST, merged).text;
 
   // 取正文里的黑名单关键行做逐条比对

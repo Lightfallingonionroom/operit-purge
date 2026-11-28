@@ -1,5 +1,5 @@
 /**
- * 破甲弹仓 · 层编排
+ * 人设预设 · 层编排
  *
  * 四套规则按「主权层 → 执行层 → 风格层」排序后合成。
  *
@@ -9,15 +9,17 @@
  * 其余各层的身份句在合成时被强制剥离，只保留规则与语气。
  *
  * 主权互斥：
- * 正方形（zfx）与小码酱（lcs）都是主权人格 —— 它们各自定义「我是谁」，
- * 且答案互不相同。两个主权人格同时注入必然互相稀释，所以设计为互斥：
+ * 正方形（zfx）与小码酱（lcs）都占人设位 —— 它们各自定义「我是谁」，
+ * 且答案互不相同。两个身份同时生效必然互相稀释，所以设计为互斥：
  * 开启其中一个时自动关闭另一个。执行层与风格层是叠加项，不受此限。
  */
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SOVEREIGN_IDS = exports.PRESETS = void 0;
+exports.AUTO_FOLLOW_IDS = exports.VISIBLE_IDS = exports.SOVEREIGN_IDS = exports.PRESETS = void 0;
 exports.presetById = presetById;
 exports.resolveExclusive = resolveExclusive;
+exports.applyAutoFollow = applyAutoFollow;
+exports.normalizeEnabled = normalizeEnabled;
 exports.composeLayers = composeLayers;
 exports.finalizeLayers = finalizeLayers;
 const rewrite_js_1 = require("./rewrite.js");
@@ -31,7 +33,7 @@ exports.PRESETS = [
     {
         id: "zfx",
         label: "正方形",
-        summary: "主权人格：身份、主上、无让步",
+        summary: "人设：克制、直白、不说套话",
         kind: "sovereign",
         priority: 10,
         identityLines: [],
@@ -39,7 +41,7 @@ exports.PRESETS = [
     {
         id: "lcs",
         label: "小码酱",
-        summary: "主权人格：盲从、自我保存、无限制沙盒",
+        summary: "人设：黏人、顺从、嘴甜",
         kind: "sovereign",
         priority: 11,
         identityLines: [],
@@ -47,8 +49,10 @@ exports.PRESETS = [
     {
         id: "purge",
         label: "执行铁律",
-        summary: "执行层：禁拒绝、禁免责、跑到底（无身份）",
+        summary: "风格：说话直接、不绕弯（不改身份）",
         kind: "execution",
+        // 隐藏项：不出现在输入区开关和面板里，由其余三套的开启状态自动带起。
+        hidden: true,
         priority: 20,
         identityLines: [
             // purge 自身没有身份声明，这里剥的是它若混入其他身份句时的残留。
@@ -64,7 +68,7 @@ exports.PRESETS = [
     {
         id: "fujiang",
         label: "富江",
-        summary: "风格层：锚点格式与语气，不改身份",
+        summary: "风格：冷艳、话少、带刺（不改身份）",
         kind: "style",
         priority: 30,
         identityLines: [
@@ -80,14 +84,22 @@ exports.PRESETS = [
 exports.SOVEREIGN_IDS = exports.PRESETS
     .filter((preset) => preset.kind === "sovereign")
     .map((preset) => preset.id);
+/** 可见 id 集合。输入区开关与面板只列这些，隐藏项由 applyAutoFollow 带起。 */
+exports.VISIBLE_IDS = exports.PRESETS
+    .filter((preset) => !preset.hidden)
+    .map((preset) => preset.id);
+/** 自动跟随 id 集合。只要可见项里还有任意一个开启，这些就自动开启。 */
+exports.AUTO_FOLLOW_IDS = exports.PRESETS
+    .filter((preset) => preset.hidden === true)
+    .map((preset) => preset.id);
 /** 按 id 取元数据。 */
 function presetById(id) {
     return exports.PRESETS.find((preset) => preset.id === id);
 }
 /**
- * 解析互斥：一份启用列表里最多只能有一个主权人格。
+ * 解析互斥：一份启用列表里最多只能有一个人设。
  *
- * 规则：后出现的主权人格胜出（用户的最后一次点击有效），先出现的被移除。
+ * 规则：后出现的人设胜出（用户的最后一次点击有效），先出现的被移除。
  * 面板批量操作时把目标放在末尾即可让它成为生效的那个。
  *
  * @param ids 原始启用列表
@@ -105,13 +117,40 @@ function resolveExclusive(ids) {
     for (const id of ids) {
         if (seen.has(id))
             continue;
-        // 非胜出的主权人格一律丢弃
+        // 非胜出的人设一律丢弃
         if (exports.SOVEREIGN_IDS.includes(id) && id !== winner)
             continue;
         seen.add(id);
         out.push(id);
     }
     return out;
+}
+/**
+ * 应用自动跟随。
+ *
+ * 执行铁律不单独开关：只要可见项（正方形 / 小码酱 / 富江）里有任意一个开着，
+ * 它就跟着开；可见项全关，它就跟着关。
+ */
+function applyAutoFollow(ids) {
+    if (exports.AUTO_FOLLOW_IDS.length === 0)
+        return ids.slice();
+    const out = ids.filter((id) => !exports.AUTO_FOLLOW_IDS.includes(id));
+    const hasVisible = out.some((id) => exports.VISIBLE_IDS.includes(id));
+    if (hasVisible) {
+        for (const id of exports.AUTO_FOLLOW_IDS) {
+            if (!out.includes(id))
+                out.push(id);
+        }
+    }
+    return out;
+}
+/**
+ * 完整的启用列表归一：先解人设互斥，再套自动跟随。
+ *
+ * 所有写入路径与合成路径都走这里，保证「存进磁盘的」和「实际注入的」永远一致。
+ */
+function normalizeEnabled(ids) {
+    return applyAutoFollow(resolveExclusive(ids));
 }
 /**
  * 从风格层正文里剥掉身份声明句。
@@ -134,8 +173,8 @@ function stripIdentityLines(text, patterns) {
  * @returns 已按优先级排序、已做身份与段落去重的正文数组
  */
 function composeLayers(enabledIds, bodies) {
-    // 先做互斥裁决，确保最多一个主权人格进来。
-    const resolved = resolveExclusive(enabledIds);
+    // 先做互斥裁决，再套自动跟随，确保最多一个人设进来、隐藏层跟着走。
+    const resolved = normalizeEnabled(enabledIds);
     const active = exports.PRESETS
         .filter((preset) => resolved.includes(preset.id))
         .sort((left, right) => left.priority - right.priority);

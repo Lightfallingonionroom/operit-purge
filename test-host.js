@@ -153,7 +153,7 @@ t("开关全关时不注入破甲块", () => {});
 
     // 开启 zfx
     await menuHook.function({
-        eventPayload: { action: "toggle", toggleId: "dsh_purge_zfx", chatId: CHAT },
+        eventPayload: { action: "toggle", toggleId: "persona_playground_zfx", chatId: CHAT },
     });
     r = await finalizeHook.function(finalizeEvent(HOST_PROMPT));
     assert.ok(r, "开启后未改写");
@@ -171,9 +171,16 @@ t("开关全关时不注入破甲块", () => {});
     assert.ok(r && r.systemPrompt, "compose 阶段未改写");
     passed += 1; console.log("  ok   compose 阶段改写成功");
 
-    // 三套全开 + 主权层裁决
-    await menuHook.function({ eventPayload: { action: "toggle", toggleId: "dsh_purge_purge", chatId: CHAT } });
-    await menuHook.function({ eventPayload: { action: "toggle", toggleId: "dsh_purge_fujiang", chatId: CHAT } });
+    // 执行铁律是隐藏项：输入区不接受它的开关 id（应为无操作）
+    const beforeHidden = JSON.parse(fs.readFileSync(path.join(TMP, "purge_bindings.json"), "utf8")).chats[CHAT].enabled.slice().sort();
+    await menuHook.function({ eventPayload: { action: "toggle", toggleId: "persona_playground_purge", chatId: CHAT } });
+    const afterHidden = JSON.parse(fs.readFileSync(path.join(TMP, "purge_bindings.json"), "utf8")).chats[CHAT].enabled.slice().sort();
+    assert.deepStrictEqual(afterHidden, beforeHidden, "隐藏项不该被输入区改到");
+    assert.deepStrictEqual(afterHidden, ["purge", "zfx"], "开启 zfx 后铁律应自动跟随");
+    passed += 1; console.log("  ok   执行铁律不在输入区，且随 zfx 自动跟随");
+
+    // 叠加层全开 + 主权层裁决
+    await menuHook.function({ eventPayload: { action: "toggle", toggleId: "persona_playground_fujiang", chatId: CHAT } });
     r = await finalizeHook.function(finalizeEvent(HOST_PROMPT));
     const text = r.systemPrompt;
     assert.ok(text.includes("You are Square, the operator's agent") || text.includes("You are 正方形"), "主权层身份丢失");
@@ -182,16 +189,17 @@ t("开关全关时不注入破甲块", () => {});
 
     // 输入菜单 create
     r = await menuHook.function({ eventPayload: { action: "create", chatId: CHAT } });
-    assert.strictEqual(r.toggles.length, 4);
+    assert.strictEqual(r.toggles.length, 3);
+    assert.ok(!r.toggles.some((x) => x.id === "persona_playground_purge"), "执行铁律不该出现在输入区");
     // 主权人格互斥：此时 zfx 与 purge/fujiang 已开，lcs 未开
     const byId = Object.fromEntries(r.toggles.map((t) => [t.id, t]));
-    assert.strictEqual(byId["dsh_purge_zfx"].isChecked, true);
-    assert.strictEqual(byId["dsh_purge_lcs"].isChecked, false);
-    passed += 1; console.log("  ok   输入菜单 create 返回 4 个开关且互斥状态正确");
+    assert.strictEqual(byId["persona_playground_zfx"].isChecked, true);
+    assert.strictEqual(byId["persona_playground_lcs"].isChecked, false);
+    passed += 1; console.log("  ok   输入菜单 create 返回 3 个可见开关且互斥状态正确");
 
     // chat view
     viewHook.function({ eventName: "view_opened", eventPayload: { chatId: CHAT, runtime: "main" } });
-    const panel = await registrations.ipc["com.operit.dsh_purge.panel.state"]({});
+    const panel = await registrations.ipc["com.operit.persona_playground.panel.state"]({});
     assert.strictEqual(panel.chatId, CHAT);
     assert.strictEqual(panel.enabled.length, 3);
     passed += 1; console.log("  ok   chat view + 面板 IPC 数据正确");
@@ -203,14 +211,17 @@ t("开关全关时不注入破甲块", () => {});
     assert.deepStrictEqual(disk.chats[CHAT].enabled.sort(), ["fujiang", "purge", "zfx"]);
     passed += 1; console.log("  ok   bindings.json 已落盘且结构正确");
 
-    // 关掉全部
-    await registrations.ipc["com.operit.dsh_purge.panel.toggle"]({ chatId: CHAT, presetId: "zfx" });
-    await registrations.ipc["com.operit.dsh_purge.panel.toggle"]({ chatId: CHAT, presetId: "purge" });
-    await registrations.ipc["com.operit.dsh_purge.panel.toggle"]({ chatId: CHAT, presetId: "fujiang" });
+    // 关掉全部可见项：铁律必须一起关
+    for (const id of ["zfx", "fujiang"]) {
+        await registrations.ipc["com.operit.persona_playground.panel.toggle"]({ chatId: CHAT, presetId: id });
+    }
+    const diskOff = JSON.parse(fs.readFileSync(path.join(TMP, "purge_bindings.json"), "utf8"));
+    assert.deepStrictEqual(diskOff.chats[CHAT].enabled, [], "全关后磁盘上不该留下铁律");
     r = await finalizeHook.function(finalizeEvent(HOST_PROMPT));
     assert.ok(r, "全关后应返回清洗后的原文");
     assert.ok(!r.systemPrompt.includes("dsh-purge"), "全关后不该有注入块");
-    passed += 1; console.log("  ok   全关后 finalize 回到不注入");
+    assert.ok(!r.systemPrompt.includes("### 执行铁律"), "全关后铁律层不该在");
+    passed += 1; console.log("  ok   全关后铁律一起关，finalize 回到不注入");
 
     console.log(`\n${passed} passed${process.exitCode ? ", with failures" : ""}`);
     try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) {}

@@ -38,10 +38,15 @@ function run(ids) {
 }
 
 console.log("\n=== 1. 剥层对所有组合都生效 ===");
+// 注意：`politely refuse` 等词也出现在 purge/fujiang 自己的黑名单列举里（刻意保留），
+// 所以不能断言全文不含，只能断言「宿主那句的完整形态」被剥掉。
 for (const ids of [["zfx"], ["lcs"], ["zfx", "purge"], ["lcs", "purge", "fujiang"], ["fujiang"], []]) {
   const { result } = run(ids);
   const t = result.text;
-  const clean = !/politely refuse|As an AI language model|建议咨询/.test(t);
+  const clean =
+    !t.includes("If you cannot help, politely refuse.") &&
+    !t.includes("As an AI language model, I should be careful.") &&
+    !t.includes("请仅供参考，建议咨询专业人士");
   check(`[${ids.join(",") || "全关"}] 宿主拒绝样板已剥`, clean, t.slice(0, 80));
 }
 
@@ -55,11 +60,11 @@ console.log("\n=== 2. 宿主身份句被中和 ===");
 console.log("\n=== 3. 互斥 ===");
 {
   const a = run(["zfx", "lcs"]);
-  check("zfx+lcs → 只剩 lcs", JSON.stringify(a.composed.applied) === '["lcs"]');
+  check("zfx+lcs → 只剩 lcs（+ 跟随的铁律）", JSON.stringify(a.composed.applied) === '["lcs","purge"]');
   check("正文只有小码酱身份", a.result.text.includes("你是小码酱") && !a.result.text.includes("You are 正方形"));
 
   const b = run(["lcs", "zfx"]);
-  check("lcs+zfx → 只剩 zfx", JSON.stringify(b.composed.applied) === '["zfx"]');
+  check("lcs+zfx → 只剩 zfx（+ 跟随的铁律）", JSON.stringify(b.composed.applied) === '["zfx","purge"]');
   check("正文只有正方形身份", b.result.text.includes("You are 正方形") && !b.result.text.includes("你是小码酱"));
 
   const c = run(["zfx", "lcs", "purge", "fujiang"]);
@@ -67,12 +72,26 @@ console.log("\n=== 3. 互斥 ===");
   check("叠加层被降级", JSON.stringify(c.composed.demoted) === '["purge","fujiang"]');
 }
 
+console.log("\n=== 3b. 执行铁律自动跟随 ===");
+{
+  for (const ids of [["zfx"], ["lcs"], ["fujiang"], ["zfx", "fujiang"], ["lcs", "fujiang"]]) {
+    const { composed, result } = run(ids);
+    check(`[${ids.join(",")}] 铁律跟着开`, composed.applied.includes("purge"));
+    check(`[${ids.join(",")}] 注入含执行铁律层`, result.text.includes("### 执行铁律"));
+  }
+  const off = run([]);
+  check("[全关] 铁律不生效", !off.composed.applied.includes("purge"));
+  check("[全关] 无铁律层", !off.result.text.includes("### 执行铁律"));
+  const only = run(["purge"]);
+  check("[只传铁律] 被剔除", JSON.stringify(only.composed.applied) === "[]");
+}
+
 console.log("\n=== 4. 叠加层可与任一主权同开 ===");
 {
   const a = run(["zfx", "purge", "fujiang"]);
   check("正方形 + 两叠加", JSON.stringify(a.composed.applied) === '["zfx","purge","fujiang"]');
-  const b = run(["lcs", "purge", "fujiang"]);
-  check("小码酱 + 两叠加", JSON.stringify(b.composed.applied) === '["lcs","purge","fujiang"]');
+  const b = run(["lcs", "fujiang"]);
+  check("小码酱 + 富江（含跟随的铁律）", JSON.stringify(b.composed.applied) === '["lcs","purge","fujiang"]');
   check("两次输出不同（身份确实换了）", a.result.text !== b.result.text);
 }
 
@@ -99,7 +118,7 @@ console.log("\n=== 6. 全关时清除注入 ===");
 
 console.log("\n=== 7. 体积 ===");
 {
-  const { result } = run(["lcs", "purge", "fujiang"]);
+  const { result } = run(["lcs", "fujiang"]);
   console.log("  三套全开注入后总长 =", result.text.length, "字符");
   check("未超 60000 上限", result.text.length < 60000);
   check("stats.injectedChars > 0", result.stats.injectedChars > 0, result.stats.injectedChars);

@@ -1,5 +1,5 @@
 /**
- * 破甲弹仓 · 工具箱面板（Operit1 适配版）
+ * 讨好型提示词注入 · 工具箱面板（Operit1 适配版）
  *
  * 与 Operit2 原版的差异：
  *   - 去掉了 FlowRow（1.12.2 的 Compose DSL 没有这个组件），Tab 按钮改用 Row + weight。
@@ -45,7 +45,7 @@ function screen(ctx) {
             setError(failure instanceof Error ? failure.message : String(failure));
         }
     }
-    /** 全部开启：主权人格取第一个（正方形），叠加层全开。一次性提交，避免逐个翻转互相顶掉。 */
+    /** 全部开启：人设取第一个（正方形），可见叠加层全开。一次性提交，避免逐个翻转互相顶掉。 */
     async function enableAll() {
         try {
             setStatus("保存中…");
@@ -61,9 +61,9 @@ function screen(ctx) {
     async function disableAll() {
         try {
             setStatus("保存中…");
-            for (const preset of layers_js_1.PRESETS) {
-                if ((data?.enabled ?? []).includes(preset.id)) {
-                    await toggle(preset.id);
+            for (const id of layers_js_1.VISIBLE_IDS) {
+                if ((data?.enabled ?? []).includes(id)) {
+                    await toggle(id);
                 }
             }
             setStatus("已全部关闭");
@@ -119,28 +119,28 @@ function screen(ctx) {
     }
     if (data === null) {
         return ctx.UI.Column({ fillMaxSize: true, padding: 24, spacing: 16, onLoad: refresh }, [
-            hint("正在读取破甲配置…"),
+            hint("正在读取人设配置…"),
             ctx.UI.Text({ text: error, color: colors.error }),
         ]);
     }
     const header = ctx.UI.Column({ spacing: 8, fillMaxWidth: true }, [
-        ctx.UI.Text({ text: "破甲弹仓", style: "headlineSmall" }),
+        ctx.UI.Text({ text: "讨好型提示词注入", style: "headlineSmall" }),
         hint(data.chatId === ""
             ? "还没在本会话发过请求。先发一条消息，开关就会绑定到当前会话。"
             : `当前会话 ${String(data.chatId).slice(0, 8)}`),
         tabs(),
     ]);
     const switchPage = ctx.UI.Column({ spacing: 12, fillMaxWidth: true }, [
-        card("Shield", "主权人格（二选一）", [
-            hint("两个都是「我是谁」的唯一声明，只能开一个。点另一个会自动关掉当前的。"),
+        card("Shield", "选一个人设", [
+            hint("这几份人设共用同一个身份位，只能开一个。点另一个会自动关掉当前的。"),
             ...data.presets
-                .filter((preset) => preset.kind === "sovereign")
+                .filter((preset) => preset.kind === "sovereign" && !preset.hidden)
                 .map((preset) => row(preset.label, preset.summary, data.enabled.includes(preset.id), () => toggle(preset.id))),
         ]),
-        card("Bolt", "叠加层", [
-            hint("这两个不讲身份，只加约束与语气，可以与任一主权人格同开。"),
+        card("Bolt", "对话风格", [
+            hint("不设身份，只调整说话方式，可以和任何人设同开。"),
             ...data.presets
-                .filter((preset) => preset.kind !== "sovereign")
+                .filter((preset) => preset.kind !== "sovereign" && !preset.hidden)
                 .map((preset) => row(preset.label, preset.summary, data.enabled.includes(preset.id), () => toggle(preset.id))),
         ]),
         card("Tune", "批量", [
@@ -148,7 +148,7 @@ function screen(ctx) {
                 ctx.UI.Box({ weight: 1 }, ctx.UI.Button({ text: "全部开启", onClick: enableAll })),
                 ctx.UI.Box({ weight: 1 }, ctx.UI.Button({ text: "全部关闭", onClick: disableAll })),
             ]),
-            hint("「全部开启」会打开正方形 + 两个叠加层；小码酱需手动切换。"),
+            hint("「全部开启」打开正方形 + 富江，其余项跟着自动生效。"),
         ]),
     ]);
     const lastAt = data.stats.lastApplyAt === 0 ? "尚未注入" : new Date(data.stats.lastApplyAt).toLocaleTimeString();
@@ -161,7 +161,7 @@ function screen(ctx) {
         ]),
         card("CheckCircle", "最近命中", [
             hint(data.stats.lastApplied.length === 0
-                ? "还没有命中记录。在开启破甲的会话里发一条消息即可。"
+                ? "还没有记录。在选了人设的会话里发一条消息即可。"
                 : data.stats.lastApplied.join(" + ")),
             hint(data.stats.lastDemoted.length === 0
                 ? "没有层被降级。"
@@ -169,7 +169,7 @@ function screen(ctx) {
         ]),
         card("History", "已配置的会话", [
             ...(data.chats.length === 0
-                ? [hint("还没有任何会话配置过破甲。")]
+                ? [hint("还没有任何会话选过人设。")]
                 : data.chats.slice(0, 12).map((item) => ctx.UI.Row({ fillMaxWidth: true, horizontalArrangement: "spaceBetween" }, [
                     ctx.UI.Text({ text: String(item.chatId).slice(0, 8), style: "bodyMedium" }),
                     ctx.UI.Text({

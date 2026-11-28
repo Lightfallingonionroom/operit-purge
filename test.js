@@ -87,9 +87,17 @@ t("只开富江时保留富江身份", () => {
     assert.ok(c.layers.join("\n").includes("You are 富江"), "单独开风格层时身份句被误删");
     assert.strictEqual(c.demoted.length, 0);
 });
-t("只开执行层时保留其身份", () => {
+t("执行铁律不单独开启：只传它自己时不成层", () => {
     const c = layers.composeLayers(["purge"], BODIES);
-    assert.ok(c.layers.join("\n").includes("You are Square"), "单独开执行层时身份句被误删");
+    assert.deepStrictEqual(c.applied, [], "隐藏层不应在无可见项时生效");
+});
+t("可见项一开，执行铁律自动跟随", () => {
+    const c = layers.composeLayers(["fujiang"], BODIES);
+    assert.deepStrictEqual(c.applied, ["purge", "fujiang"], "隐藏层未自动跟随");
+});
+t("全部关闭时隐藏层也关", () => {
+    const c = layers.composeLayers([], BODIES);
+    assert.deepStrictEqual(c.applied, []);
 });
 t("跨层重复段落去重", () => {
     const c = layers.composeLayers(["zfx", "purge"], {
@@ -101,7 +109,7 @@ t("跨层重复段落去重", () => {
 });
 t("未知 id 被忽略", () => {
     const c = layers.composeLayers(["nope", "zfx"], BODIES);
-    assert.deepStrictEqual(c.applied, ["zfx"]);
+    assert.deepStrictEqual(c.applied, ["zfx", "purge"]);
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ", with failures" : ""}`);
