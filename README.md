@@ -79,6 +79,57 @@
 三套全开实测注入约 10 700 字符。
 
 ---
+## 安装失败的真正原因：`files/packages` 目录属主（必读）
+导入时如果报这个：
+```
+java.io.FileNotFoundException: /storage/emulated/0/Android/data/com.ai.assistance.operit/files/packages/com.operit.dsh_purge.toolpkg: open failed: EACCES (Permission denied)
+    at PackageManager.importPackageFileFromExternalStorage(PackageManager.kt:2553)
+```
+
+**问题不在包上，在安装目录的属主上。**
+
+`PackageManager` 的导入流程是「读源文件 → 用 `FileOutputStream` 在 `files/packages/` 写副本」，
+所以它必须对该**目录**有写权限。目录正常形态是：
+```
+drwxrws--- 4 u0_a1037 ext_data_rw  .../files/packages
+```
+一旦有人用 `adb shell` / Shizuku 往这个目录里拷过文件，目录属主会被改成 `shell`：
+```
+drwxrws--- 2 shell ext_data_rw  .../files/packages      # 坏了
+```
+Operit 以 `u0_a1037` 运行，既不是 owner、也不在 `ext_data_rw` 组，
+连目录都进不去，**无论包放 Download 还是工作区都会倒在这一步**。
+
+### 诊断
+```bash
+ls -ld /storage/emulated/0/Android/data/com.ai.assistance.operit/files/packages
+```
+看第一列和第三列：属主是 `shell` 就是坏的。
+### 修复（无需 root）
+```bash
+chmod 2777 /storage/emulated/0/Android/data/com.ai.assistance.operit/files/packages
+```
+`chown` 需要 root，一般做不了；`2777` 足够让任何 uid 穿过目录。
+改完验证一次：
+```bash
+ls -ld .../files/packages     # 应为 drwxrwsrwx
+```
+然后重新导入即可。
+### 预防（关键）
+**永远不要在插件安装目录里手动复制、移动、删除 `.toolpkg`。**
+它只应该由 Operit 自己写。`adb push` 到 `/sdcard/Download/` 是安全的，
+因为那是共享存储，属主是 `media_rw`，不碰应用私有目录。
+---
+## 以后升级怎么弄（不麻烦）
+装好这一次之后，升级只有两步，**不会再碰权限问题**：
+1. 把新的 `com.operit.dsh_purge.toolpkg` 放到 `内部存储/Download/`
+2. 插件 → 从文件导入 → 选它（同名 `toolpkg_id` 会覆盖，不产生第二条）
+配置 `purge_bindings.json` 在插件配置目录（`Download/Operit/plugins/com.operit.dsh_purge/`），
+不在包内，重复导入不会冲掉它——你的会话开关全部保留。
+后果只有一条：**每次导入后要重启一次 Operit**，让它重新扫描外部包目录。
+不需要卸载、不需要清数据、不需要 root。
+
+---
 
 ## 版本门禁（这次踩的坑，重要）
 
