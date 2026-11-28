@@ -23,10 +23,19 @@ EXCLUDE_FILES = {
     "test-host.js",
     "build.py",
     "verify.py",
+    "verify.js",
+    "build.js",
     "README.md",
     "LICENSE",
     ".gitignore",
 }
+
+# 只打包这三类，其余一律不进包：源码、测试、双版本对照目录都在此之外。
+INCLUDE_FILES = {"manifest.json"}
+
+# 排除的顶层目录：Operit2 的 TypeScript 源码树、开发脚本目录
+EXCLUDE_TOP_DIRS = {"operit2-src", "src", "dist-op1"}
+
 
 
 def collect(root: Path) -> list[Path]:
@@ -36,13 +45,16 @@ def collect(root: Path) -> list[Path]:
             continue
         rel = path.relative_to(root)
         parts = set(rel.parts)
-        if parts & {"node_modules", "__pycache__"}:
+        if parts & {"node_modules", "__pycache__", ".git"}:
+            continue
+        # 顶层目录白名单：只允许 dist/ 与 resources/
+        if len(rel.parts) > 1 and rel.parts[0] in EXCLUDE_TOP_DIRS:
+            continue
+        if len(rel.parts) > 1 and rel.parts[0] not in {"dist", "resources"}:
             continue
         if rel.name in EXCLUDE_FILES:
             continue
-        if rel.suffix in {".ts", ".map", ".toolpkg"}:
-            continue
-        if rel.parts and rel.parts[0] == "src":
+        if rel.suffix in {".ts", ".map", ".toolpkg", ".py", ".md"} and rel.parts[0] != "resources":
             continue
         files.append(path)
     return files

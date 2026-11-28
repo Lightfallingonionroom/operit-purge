@@ -1,10 +1,16 @@
-# 编译产物与打包产物：由构建脚本生成，不入库
-dist/
+# 打包产物：由 build.py 生成，不入库（走 Release 附挂分发）
 *.toolpkg
+
+# Operit2 的 tsc 输出（源码在 operit2-src/src/，产物由使用者自己编译）
+operit2-src/dist/
+operit2-src/src/**/*.js
+operit2-src/src/**/*.js.map
+operit2-src/*.toolpkg
 
 # 开发临时文件
 node_modules/
-*.log
-.DS_Store
 __pycache__/
 *.pyc
+*.log
+.DS_Store
+.tmp_*

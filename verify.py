@@ -129,13 +129,24 @@ def main() -> int:
                 f"同一 id 不能同时出现在 requires 与 optional_requires：{req_id}",
             )
 
-        # installation_scope
+        # installation_scope 只在 Operit2 的 parser 里存在；Operit1 会忽略未知字段。
+        # 本项目已不再声明它，若将来加回则必须取值合法。
         scope = manifest.get("installation_scope")
         if scope is not None:
             check(
                 str(scope).lower() in {"device", "space"},
                 f"installation_scope 只能是 device / space：{scope}",
             )
+
+        # Operit1 的版本门禁（ToolPkgApiVersion.kt）：
+        #   1.0.0 → 永久基线，任何 Operit1 都认
+        #   1.0.1 → 需要 Operit >= 1.12.1+4（versionCode >= 52）
+        #   1.1.0 → 需要 Operit >= 1.12.2
+        # 这里只允许 1.0.0，保证 debug(1.1.71) 与正式(1.12.2, code 51) 都能装。
+        check(
+            api_version == "1.0.0",
+            f"api_version 必须是 1.0.0 才能全版本兼容，当前为 {api_version}",
+        )
 
         # 源码文件不应被打进包
         for name in names:

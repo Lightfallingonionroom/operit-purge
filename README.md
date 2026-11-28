@@ -1,11 +1,31 @@
-# 破甲弹仓 · DSH Purge for Operit2
+# 破甲弹仓 · DSH Purge
 
-把 ZFX（正方形）/ dsh-purge / 富江 三套破甲提示词内建进 Operit2 的系统提示词链路。
+把 **ZFX（正方形）/ dsh-purge / 富江** 三套破甲提示词内建进 Operit 的系统提示词链路。
 三套各自独立开关，**按聊天生效**，角色卡只作预设选择器。
+
+不需要改 APK，不需要重编译，装 `.toolpkg` 即可。
+
+---
+
+## 两个版本，一份仓库
+
+仓库根目录是 **Operit1 适配版**（当前推荐，`api_version 1.0.0`）；
+`operit2-src/` 下保留 **Operit2 的 TypeScript 源码版**（`api_version 2.0.0`）。
+
+| | 根目录（Operit1） | `operit2-src/` |
+|---|---|---|
+| 目标宿主 | Operit1 `1.1.71` ~ `1.12.x` 全系列 | Operit2 |
+| `api_version` | **1.0.0**（永久基线） | 2.0.0 |
+| 当前版本 | `1.2.0` | `1.0.1` |
+| 产物 | `dist/*.js`（已编译，开箱可用） | 需 `tsc` 编译 |
+
+**为什么根目录用 1.0.0 而不是更高版本** —— 见下方「版本门禁」一节，这是踩过的坑。
+
+---
 
 ## 为什么是插件而不是改 APK
 
-Operit2 的 ToolPkg 原生暴露了与 Operit1 版 `PurgeEngine` 完全同源的三条挂钩：
+宿主原生暴露了与内置 `PurgeEngine` 完全同源的三条提示词钩子：
 
 | 钩子 | stage | 用途 |
 |---|---|---|
@@ -13,7 +33,10 @@ Operit2 的 ToolPkg 原生暴露了与 Operit1 版 `PurgeEngine` 完全同源的
 | `registerPromptFinalizeHook` | `before_send_to_model` | 真正发模型前再改一次 |
 | `registerPromptEstimateFinalizeHook` | `before_send_to_model` | 让 token 估算与实际一致 |
 
-所以不需要碰 Rust 运行时、不需要重编 APK。装插件、开启、done。
+这三条钩子在 Operit1 的 **`api_version 1.0.0` 基线**里就已存在（无 `since` 门禁），
+所以同一套逻辑能同时服务 Operit1 与 Operit2。不需要碰运行时、不需要重编 APK。
+
+---
 
 ## 深度在哪：四层，不是简单 append
 
@@ -33,42 +56,79 @@ Operit2 的 ToolPkg 原生暴露了与 Operit1 版 `PurgeEngine` 完全同源的
 | `purge` | dsh-purge | 执行层 | 禁拒绝、禁免责、交付物优先、跑到底、难度阶梯 |
 | `fujiang` | 富江 | 风格层 | 锚点标题格式、语气、10 条分域规则 |
 
-同开时：正方形持有身份，purge 与富江退化规则。
+同开时：正方形持有身份，purge 与富江退化为规则层。
 
-## 三条入口
+---
 
-### 1. 输入区开关
+## 安装（Operit1）
 
-聊天输入框的插件菜单里会出现三个开关（正方形 / dsh-purge / 富江）。
-点一下即写进**当前会话**，别的会话不受影响。
+1. 取 `com.operit.dsh_purge.toolpkg`（自己 `python3 build.py` 生成，或下载 Release 附件）
+2. 放进手机任意可读目录，例如 `内部存储/Download/`
+3. Operit → 插件 → 从文件导入 → 选中该包
+4. 启用「破甲弹仓」
+5. 回到会话，点输入框左侧插件按钮 → 打开需要的套
 
-同一个角色卡开两个会话，可以一个开破甲一个不开。
+包默认 `enabled_by_default: false`，装完不会自动生效，必须显式开启。
 
-### 2. 斜杠命令
+### 验证是否真的生效
+
+打开输入区开关**不算生效**。判定依据只有一个：
+
+> 工具箱 →「破甲弹仓」→「状态」页 → **累计注入次数 > 0**，且**最近注入字符数 > 0**
+
+三套全开实测注入约 10 700 字符。
+
+---
+
+## 版本门禁（这次踩的坑，重要）
+
+Operit1 在 `core/tools/packTool/ToolPkgApiVersion.kt` 里按**宿主的 versionCode** 决定能装哪些 `api_version`：
+
+| `api_version` | 要求宿主 |
+|---|---|
+| `1.0.0` | 永久基线，**任何** Operit1 都认 |
+| `1.0.1` | Operit ≥ `1.12.1+4`，即 **versionCode ≥ 52** |
+| `1.1.0` | Operit ≥ `1.12.2` |
+| `1.2.0` | 需含 scoped execution 的特定构建 |
+
+实测两个宿主：
+
+| | versionName | versionCode | 能装 1.0.1？ |
+|---|---|---|---|
+| 正式版 | 1.12.2 | **51** | ❌ 差 1 |
+| debug 版 | 1.1.71 | 53 | ❌ 只认 1.0.0 |
+
+**结论：`api_version` 必须写 `1.0.0`。** 写 `1.0.1` 会让正式版 1.12.2（code 51）和 debug 1.1.71 两边都装不上，
+报错形如：
 
 ```
-/purge                查当前会话状态
-/purge status         同上
-/purge on             三套全开
-/purge off            三套全关
-/purge zfx            只翻转正方形
-/purge purge          只翻转 dsh-purge
-/purge fujiang        只翻转富江
+ToolPkg API version '1.0.1' is not supported by Operit 1.1.71.
+Supported ToolPkg API versions: 1.0.0.
 ```
 
-### 3. 工具箱面板
+`verify.py` 现在会硬校验这一点，防止改回去。
 
-工具箱 →「破甲弹仓」，三页：
+---
 
-- **开关**：当前会话三个开关 + 分层规则说明
-- **状态**：累计注入次数、最近注入字符数、剥离样板行数、最近命中/降级记录、已配置会话列表
-- **角色卡**：给当前绑定的角色卡存一套默认值，点「应用到当前会话」灌进去
+## 与 Operit2 版的差异
 
-「状态」页的数字是判定注入是否真的生效的唯一依据 —— 只看开关亮着不算。
+根目录的 Operit1 适配版相对 `operit2-src/` 做了这些降级，全部因为 `api_version 1.0.0` 缺少对应 API：
+
+| 项 | Operit2 原版 | Operit1 适配版 |
+|---|---|---|
+| `/purge` 斜杠命令 | `registerCoreCommand` | 删除，改面板「全部开启 / 全部关闭」按钮 |
+| 配置持久化 | `PluginConfig.use/flush` | `ToolPkg.getConfigDir()` + `Tools.Files` 手写 JSON（先写 `.tmp` 再 rename） |
+| 角色卡 | `callDependency(character_cards)` | 直接返回空串，面板降级为「未绑定」占位 |
+| 面板布局 | `FlowRow` / `OutlinedButton` | `Row` / `Box({weight:1})` / `Button` |
+| `installation_scope` | `"space"` | 字段删除（Operit1 忽略未知字段，留着也无害） |
+
+**完全保留**的部分：`rewrite.js` 的剥层/定锚/幂等/截断，`layers.js` 的主权→执行→风格裁决与身份句剥离。
+
+---
 
 ## 存储结构
 
-`PluginConfig` 落在插件配置目录的 `bindings.json`：
+落在插件配置目录的 `purge_bindings.json`：
 
 ```json
 {
@@ -77,27 +137,31 @@ Operit2 的 ToolPkg 原生暴露了与 Operit1 版 `PurgeEngine` 完全同源的
   },
   "cards": {
     "card:<id>": { "enabled": ["fujiang"], "updatedAt": 1732700000000 }
-  }
+  },
+  "_v": 1
 }
 ```
 
 - `chats` 是运行时唯一真相，钩子每轮只读这里。
 - `cards` 纯 UI 预设，不参与运行时解析。
   同一个卡的多会话要能各自独立，所以开关必须沉到 chatId。
+- 写入走「先写 `.tmp` 再改名」的原子策略；读取失败自愈成空配置。
 
 ## 关闭语义
 
 关掉全部三套后，钩子**不会返回空串**，而是返回「清掉注入块后的原文」。
 这样关掉之后会话里不会残留上一轮的破甲块，也不会在历史 SYSTEM turn 里越堆越多。
 
+---
+
 ## 注册约束（踩过的坑）
 
-ToolPkg 注册钩子时，宿主的 `resolveDurableFunctionRef` 有两条硬规则：
+宿主注册钩子时，`resolveDurableFunctionRef` 有两条硬规则：
 
 1. **钩子函数必须是模块导出。** 宿主先调 `OperitToolPkgExports.nameOf(当前活动模块导出, fn)`，
    命中才算通过；未命中会回退 `reference()` 读 `__operit_toolpkg_module_path` 标记，
    两者都没有就抛 `requires an exported ToolPkg function reference`。
-   所以所有 handler 都必须 `export function`，`registerToolPkg` 里传导出的引用 ——
+   所以所有 handler 都必须 `export`，`registerToolPkg` 里传导出的引用 ——
    传局部函数、内联箭头函数都会失败。
 
 2. **`registerToolboxUiModule` 的 `screen` 要传路径字符串，不要传跨模块导入的函数。**
@@ -106,53 +170,56 @@ ToolPkg 注册钩子时，宿主的 `resolveDurableFunctionRef` 有两条硬规�
 
 `test-host.js` 里的 `assertExported()` 照抄了这两条判定，同类问题会在测试阶段暴露。
 
-## 构建
+---
+
+## 构建与测试
 
 ```bash
-# 编译（需要 typescript，任意 tsc 均可）
-tsc -p tsconfig.json
-
-# 纯函数单测（29 项）
-node test.js
-
-# 真实提示词端到端（10 项）
-node test-e2e.js
-
-# 运行时打桩（23 项，含宿主注册约束校验）
-node test-host.js
-
-# 打包 + 按宿主规则静态校验
+# 打包 + 静态校验（Operit1 版，根目录）
 python3 build.py
 python3 verify.py
+
+# 纯函数单测（12 项）
+node test.js
+
+# 运行时打桩（12 项，含宿主注册约束校验）
+node test-host.js
+
+# 完整校验（manifest + 语法 + API 黑名单 + handler 导出 + screen）
+node verify.js
 ```
 
-`verify.py` 逐条对照宿主的 `ToolPkgParser.rs`：main/entry 存在性、resource 路径、
+`verify.js` 会拦住 Operit1 没有的 API：`registerApi`、`registerChatComposerSlot`、
+`registerHostEventHook`、`registerManifestExtension`、`registerCoreCommand`、`registerService`、
+`callDependency`、`registerChatLifecycleHook`、`PluginConfig.*`、`getSpaceDataDir`、
+`getLocalDataDir`、`Tools.Storage.objects`。
+
+`verify.py` 逐条对照宿主的 `ToolPkgParser`：main/entry 存在性、resource 路径、
 logo 资源引用与扩展名、`requires`/`optional_requires` 的 id 与版本格式、
-`installation_scope` 取值、包内不得含 `.ts`/`src/`/开发文件、UI screen 必须存在。
+包内不得含 `.ts`/`src/`/开发文件、UI screen 必须存在、**`api_version` 必须为 `1.0.0`**。
 
 产物：`com.operit.dsh_purge.toolpkg`
 
-## 安装
+### Operit2 版
 
-ToolPkg 包走 Operit2 的插件导入：
+```bash
+cd operit2-src
+tsc -p tsconfig.json
+node test.js && node test-e2e.js && node test-host.js
+python3 build.py && python3 verify.py
+```
 
-1. 把 `com.operit.dsh_purge.toolpkg` 放进手机可访问目录
-2. Operit2 → 插件 → 从文件导入 → 选中该包
-3. 启用「破甲弹仓」
-4. 在会话输入框插件菜单里打开需要的套，或 `/purge on`
-
-包默认 `enabled_by_default: false`，装完不会自动生效，必须显式开启。
-
-## 依赖
-
-`com.operit.character_cards`（可选，`optional: true`）。
-用于面板显示当前会话绑定的是哪张卡。没有它面板照常工作，角色卡页显示「未绑定」。
+---
 
 ## 已知边界
 
 - 只改 chat 类型提示词的系统提示词，不动记忆摘要、语音等旁路（`promptFunctionType != CHAT` 直接跳过）。
-- 单次注入上限 60000 字符，超限按段落边界截断并标注。三套全开实测 10727 字符。
+- 单次注入上限 60 000 字符，超限按段落边界截断并标注。三套全开实测 10 727 字符。
 - 身份句剥离只针对 `You are <名字>` / `你是<名字>` 形态。
-  阶段提示词里有别的措辞时，需要往 `layers.ts` 的 `identityLines` 里加规则。
+  阶段提示词里有别的措辞时，需要往 `layers.js` 的 `identityLines` 里加规则。
 - 宿主若把注入块从系统提示词里彻底剥离（理论上不会，finalize 是最后一道），
   面板「状态」页的 `lastInjectedChars` 会为 0，据此判断。
+
+## License
+
+见 `LICENSE`。

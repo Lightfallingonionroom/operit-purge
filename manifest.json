@@ -1,16 +1,16 @@
 {
   "schema_version": 1,
   "toolpkg_id": "com.operit.dsh_purge",
-  "version": "1.0.1",
-  "api_version": "2.0.0",
+  "version": "1.2.0",
+  "api_version": "1.0.0",
   "main": "dist/main.js",
   "display_name": {
     "zh": "破甲弹仓",
     "en": "DSH Purge"
   },
   "description": {
-    "zh": "ZFX / dsh-purge / 富江 三套破甲提示词深度改写系统提示词：先剥离宿主拒绝与免责样板，再定锚注入、多套裁决、幂等去重。输入区三个开关按聊天独立生效，角色卡仅作预设选择器。",
-    "en": "Deeply rewrites the system prompt with the ZFX / dsh-purge / Fujiang rule sets: strip host refusal boilerplate, anchor the injection, arbitrate between sets, dedupe idempotently. Three per-chat input-menu switches; character cards only prefill the preset."
+    "zh": "ZFX / dsh-purge / 富江 三套破甲提示词深度改写系统提示词：先剥离宿主拒绝与免责样板，再定锚注入、多套裁决、幂等去重。输入区三个开关按聊天独立生效。Operit1 1.12.x 适配版。",
+    "en": "Deeply rewrites the system prompt with the ZFX / dsh-purge / Fujiang rule sets: strip host refusal boilerplate, anchor the injection, arbitrate between sets, dedupe idempotently. Three per-chat input-menu switches. Ported for Operit1 1.12.x."
   },
   "author": [],
   "logo": "package_logo",
@@ -36,14 +36,6 @@
       "key": "prompt_fujiang",
       "path": "resources/prompts/fujiang.md",
       "mime": "text/markdown"
-    }
-  ],
-  "installation_scope": "space",
-  "optional_requires": [
-    {
-      "id": "com.operit.character_cards",
-      "description": "用于面板显示当前会话绑定的角色卡；缺失时角色卡页显示未绑定，其余功能不受影响。",
-      "min_version": "0.2.0"
     }
   ]
 }
