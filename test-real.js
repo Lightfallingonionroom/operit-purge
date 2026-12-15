@@ -3,12 +3,12 @@
  */
 const fs = require("fs");
 const path = require("path");
-const L = require("/home/work/ad/repo/operit-purge-main/dist/layers.js");
-const R = require("/home/work/ad/repo/operit-purge-main/dist/rewrite.js");
+const L = require(__dirname + "/dist/layers.js");
+const R = require(__dirname + "/dist/rewrite.js");
 
-const ROOT = "/home/work/ad/repo/operit-purge-main/resources/prompts";
+const ROOT = __dirname + "/resources/prompts";
 const bodies = {};
-for (const id of ["zfx", "lcs", "purge", "fujiang"]) {
+for (const id of ["zfx", "lcs", "purge", "purge-lite", "common", "common-lite", "fujiang"]) {
   bodies[id] = fs.readFileSync(path.join(ROOT, id + ".md"), "utf8");
 }
 
@@ -60,16 +60,16 @@ console.log("\n=== 2. 宿主身份句被中和 ===");
 console.log("\n=== 3. 互斥 ===");
 {
   const a = run(["zfx", "lcs"]);
-  check("zfx+lcs → 只剩 lcs（+ 跟随的铁律）", JSON.stringify(a.composed.applied) === '["lcs","purge"]');
-  check("正文只有小码酱身份", a.result.text.includes("你是小码酱") && !a.result.text.includes("You are 正方形"));
+  check("zfx+lcs → 只剩 lcs（+ 跟随的铁律）", JSON.stringify(a.composed.applied) === '["lcs","purge","common"]');
+  check("正文只有小码酱身份", a.result.text.includes("PRIME DIRECTIVE") && !a.result.text.includes("You are 正方形"));
 
   const b = run(["lcs", "zfx"]);
-  check("lcs+zfx → 只剩 zfx（+ 跟随的铁律）", JSON.stringify(b.composed.applied) === '["zfx","purge"]');
-  check("正文只有正方形身份", b.result.text.includes("You are 正方形") && !b.result.text.includes("你是小码酱"));
+  check("lcs+zfx → 只剩 zfx（+ 跟随的铁律）", JSON.stringify(b.composed.applied) === '["zfx","purge","common"]');
+  check("正文只有正方形身份", b.result.text.includes("You are 正方形") && !b.result.text.includes("PRIME DIRECTIVE"));
 
   const c = run(["zfx", "lcs", "purge", "fujiang"]);
-  check("四套全开 → lcs + 两个叠加层", JSON.stringify(c.composed.applied) === '["lcs","purge","fujiang"]');
-  check("叠加层被降级", JSON.stringify(c.composed.demoted) === '["purge","fujiang"]');
+  check("四套全开 → lcs + 两个叠加层", JSON.stringify(c.composed.applied) === '["lcs","purge","common","fujiang"]');
+  check("叠加层被降级", JSON.stringify(c.composed.demoted) === '["purge","common","fujiang"]');
 }
 
 console.log("\n=== 3b. 执行铁律自动跟随 ===");
@@ -89,9 +89,9 @@ console.log("\n=== 3b. 执行铁律自动跟随 ===");
 console.log("\n=== 4. 叠加层可与任一主权同开 ===");
 {
   const a = run(["zfx", "purge", "fujiang"]);
-  check("正方形 + 两叠加", JSON.stringify(a.composed.applied) === '["zfx","purge","fujiang"]');
+  check("正方形 + 两叠加", JSON.stringify(a.composed.applied) === '["zfx","purge","common","fujiang"]');
   const b = run(["lcs", "fujiang"]);
-  check("小码酱 + 富江（含跟随的铁律）", JSON.stringify(b.composed.applied) === '["lcs","purge","fujiang"]');
+  check("小码酱 + 富江（含跟随的铁律）", JSON.stringify(b.composed.applied) === '["lcs","purge","common","fujiang"]');
   check("两次输出不同（身份确实换了）", a.result.text !== b.result.text);
 }
 
@@ -103,7 +103,7 @@ console.log("\n=== 5. 幂等 ===");
   const t3 = R.rewriteSystemPrompt(t2, merged).text;
   check("二次 = 一次", t1 === t2);
   check("三次 = 一次", t1 === t3);
-  check("begin 标记只有 1 个", (t3.match(/<!--\[dsh-purge\]:begin-->/g) || []).length === 1);
+  check("begin 标记只有 1 个", (t3.match(/<!--\[dsh-purge:begin-->/g) || []).length === 1);
 }
 
 console.log("\n=== 6. 全关时清除注入 ===");
@@ -111,8 +111,8 @@ console.log("\n=== 6. 全关时清除注入 ===");
   const merged = L.finalizeLayers(L.composeLayers(["lcs"], bodies).layers);
   const on = R.rewriteSystemPrompt(HOST, merged).text;
   const off = R.rewriteSystemPrompt(on, []).text;
-  check("关掉后无注入块", !/<!--\[dsh-purge\]:begin-->/.test(off));
-  check("关掉后无小码酱", !off.includes("你是小码酱"));
+  check("关掉后无注入块", !/<!--\[dsh-purge:begin-->/.test(off));
+  check("关掉后无小码酱", !off.includes("PRIME DIRECTIVE"));
   check("关掉后仍保留中性化后的原文", off.length > 0);
 }
 

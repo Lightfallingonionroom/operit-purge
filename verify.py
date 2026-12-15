@@ -19,7 +19,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-PKG = ROOT / "com.operit.dsh_purge.toolpkg"
+PKG = ROOT / "com.operit.persona_playground.toolpkg"
 
 LOGO_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".bmp"}
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")

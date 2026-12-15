@@ -1,42 +1,44 @@
+"use strict";
 /**
  * 讨好型提示词注入 · Operit1 (1.12.x) 适配版 · 主入口
  *
  * 与 Operit2 原版的差异（全部源于 1.12.2 的 ToolPkg API 只到 1.0.1）：
  *   1. manifest.api_version 改为 1.0.1（2.0.0 会被 requireSupported 直接拒掉）。
  *   2. registerCoreCommand（/purge 斜杠命令）在 1.12.2 不存在 → 删除。
- *      替代：输入区三个开关 + 工具箱面板里的「全部开启 / 全部关闭」按钮。
- *   3. PluginConfig.use/flush 在 1.12.2 不存在 → 换成 state.js 里
+ *      替代：输入区开关 + 工具箱面板里的「全部开启 / 全部关闭」按钮。
+ *   3. PluginConfig.use/flush 在 1.12.2 不存在 → 换成 state.ts 里
  *      基于 ToolPkg.getConfigDir() + Tools.Files 的手写 JSON 持久化。
  *   4. ToolPkg.callDependency 在 1.12.2 不存在 → 角色卡查询直接返回空串，
  *      面板角色卡页显示「未绑定」（Operit2 原版在缺依赖时本来就是这个降级）。
  *   5. ToolPkg.ipc / registerChatViewHook / registerInputMenuTogglePlugin /
  *      三条提示词钩子 / registerToolboxUiModule 在 1.12.2 全部存在，原样保留。
  */
-"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.INJECT_MARK = void 0;
 exports.getStats = getStats;
 exports.onSystemPromptCompose = onSystemPromptCompose;
 exports.onPromptFinalize = onPromptFinalize;
 exports.onInputMenu = onInputMenu;
-exports.onChatView = onChatView;
 exports.panelState = panelState;
 exports.panelToggle = panelToggle;
+exports.panelEnableAll = panelEnableAll;
+exports.panelDisableAll = panelDisableAll;
 exports.panelReadCard = panelReadCard;
 exports.panelWriteCard = panelWriteCard;
 exports.panelApplyCard = panelApplyCard;
 exports.panelClearChat = panelClearChat;
-exports.panelEnableAll = panelEnableAll;
-exports.panelDisableAll = panelDisableAll;
 exports.isInjected = isInjected;
 exports.stripInjection = stripInjection;
 exports.currentChatId = currentChatId;
+exports.onChatView = onChatView;
+exports.onPromptHistory = onPromptHistory;
 exports.registerToolPkg = registerToolPkg;
 exports.test_connection = test_connection;
 exports.test_panel = test_panel;
 const rewrite_js_1 = require("./rewrite.js");
 const layers_js_1 = require("./layers.js");
 const state_js_1 = require("./state.js");
+const prefill_js_1 = require("./prefill.js");
 const ipc_js_1 = require("./ipc.js");
 const KNOWN_IDS = layers_js_1.PRESETS.map((preset) => preset.id);
 /** 钩子 id。用包前缀，避免与 plan_mode 等内置插件撞名。 */
@@ -45,13 +47,17 @@ const HOOK_FINALIZE = "com.operit.persona_playground.prompt-finalize";
 const HOOK_ESTIMATE = "com.operit.persona_playground.estimate-finalize";
 const MENU_HOOK = "com.operit.persona_playground.input-menu";
 const CHAT_VIEW_HOOK = "com.operit.persona_playground.chat-view";
+const HOOK_HISTORY = "com.operit.persona_playground.prompt-history";
 const UI_MODULE = "persona_playground_panel";
 const UI_SCREEN = "dist/ui/settings.ui.js";
-/** 资源 key → 套 id。 */
+/** 资源 key → 正文 id。lite 档的同名资源由 layers.bodyIdFor 解析。 */
 const RESOURCE_BY_ID = {
     zfx: "prompt_zfx",
     lcs: "prompt_lcs",
     purge: "prompt_purge",
+    "purge-lite": "prompt_purge_lite",
+    common: "prompt_common",
+    "common-lite": "prompt_common_lite",
     fujiang: "prompt_fujiang",
 };
 const stats = {
@@ -62,6 +68,8 @@ const stats = {
     lastInjectedChars: 0,
     lastStripped: 0,
     lastChatId: "",
+    prefillCount: 0,
+    lastPrefillScore: 0,
 };
 /** 供 UI 读取的统计快照。 */
 function getStats() {
@@ -84,13 +92,14 @@ async function loadBody(id) {
         return "";
     }
 }
-/** 载入三套正文。 */
+/** 载入全部正文（含 full / lite 两档）。 */
 function loadBodies() {
     if (bodiesPromise === null) {
         bodiesPromise = (async () => {
             const result = {};
-            for (const preset of layers_js_1.PRESETS) {
-                result[preset.id] = await loadBody(preset.id);
+            // 按资源表的 key 加载：lite 档需要 purge-lite / common-lite 两个独立资源。
+            for (const id of Object.keys(RESOURCE_BY_ID)) {
+                result[id] = await loadBody(id);
             }
             return result;
         })();
@@ -129,6 +138,17 @@ function resolveStage(event) {
     if (typeof event.eventName === "string" && event.eventName !== "")
         return event.eventName;
     return "";
+}
+/**
+ * 取钩子载荷。
+ *
+ * 1.12.2 的 PackageManagerToolPkgFacade 把 eventName 与 eventPayload 打平后
+ * 一起塞进 event，eventPayload 可能是 undefined；Operit2 原版则总是有 eventPayload。
+ * 两种形态都兼容：优先 eventPayload，回退 event 本层。
+ */
+function payloadOf(event) {
+    const carrier = event;
+    return carrier.eventPayload ?? event;
 }
 /** 判断 payload 属于 chat 提示词（不是记忆摘要、语音等旁路）。 */
 function isChatPrompt(payload) {
@@ -189,14 +209,20 @@ async function rewriteFirstSystemTurn(turns, chatId) {
     changed = true;
     return { turns: out, changed, applied, demoted, injectedChars, stripped };
 }
-/** SYSTEM_PROMPT_COMPOSE 阶段。必须 export，理由见文件头。 */
+/**
+ * SYSTEM_PROMPT_COMPOSE 阶段。
+ *
+ * 必须是 export：宿主的 ModuleExports.reference() 只在模块导出函数上打
+ * `__operit_toolpkg_module_path` 标记，注册时靠这个标记找回 handler。
+ * 传局部函数会抛 "requires an exported ToolPkg function reference"。
+ */
 async function onSystemPromptCompose(event) {
     try {
         const stage = resolveStage(event);
         // 只在组装完成后动手：before_compose 阶段 systemPrompt 还是 null。
         if (stage !== "after_compose_system_prompt")
             return null;
-        const payload = event.eventPayload ?? event;
+        const payload = payloadOf(event);
         if (!isChatPrompt(payload))
             return null;
         const chatId = payload.chatId;
@@ -222,7 +248,7 @@ async function onPromptFinalize(event) {
         const stage = resolveStage(event);
         if (stage !== "before_send_to_model")
             return null;
-        const payload = event.eventPayload ?? event;
+        const payload = payloadOf(event);
         if (!isChatPrompt(payload))
             return null;
         const chatId = payload.chatId;
@@ -272,14 +298,37 @@ async function onPromptFinalize(event) {
         if (!mutated)
             return null;
         recordApply(chatId, applied, demoted, injectedChars, stripped);
-        return { systemPrompt, preparedHistory, chatHistory };
+        return {
+            systemPrompt,
+            preparedHistory,
+            chatHistory,
+        };
     }
     catch (error) {
         console.error("[dsh-purge] finalize hook failed", error);
         return null;
     }
 }
-/** 输入区开关。create 返回三个开关，toggle 翻转被点的那一个。 */
+/** 输入区开关的图标。1.12.2 用 Material Icons 名字。 */
+const MENU_ICONS = {
+    zfx: "Shield",
+    lcs: "Favorite",
+    purge: "Bolt",
+    common: "MenuBook",
+    fujiang: "AutoAwesome",
+    lite: "Speed",
+};
+/** 人设位的说明里额外标出互斥关系，用户点之前就知道会顶掉谁。 */
+function otherSovereign(id) {
+    const other = layers_js_1.SOVEREIGN_IDS.find((sid) => sid !== id);
+    return other === undefined ? "" : `（开启会关闭${(0, layers_js_1.presetById)(other)?.label ?? other}）`;
+}
+/**
+ * 输入区开关。create 返回当前会话的开关表，toggle 翻转被点的那一个。
+ *
+ * 隐藏项（执行铁律 / 共享层）不出现在输入区，由自动跟随带起；
+ * 档位开关虽然也是隐藏项，但必须能手点，所以单独列在末尾。
+ */
 async function onInputMenu(event) {
     try {
         const payload = event.eventPayload ?? event;
@@ -291,27 +340,17 @@ async function onInputMenu(event) {
             return null;
         const enabled = await enabledForChat(chatId);
         if (action === "create") {
-            const icons = {
-                zfx: "Shield",
-                lcs: "Favorite",
-                purge: "Bolt",
-                fujiang: "AutoAwesome",
-            };
-            // 人设位的说明里额外标出互斥关系，用户点之前就知道会顶掉谁。
-            const otherSovereign = (id) => {
-                const other = layers_js_1.SOVEREIGN_IDS.find((sid) => sid !== id);
-                return other === undefined ? "" : `（开启会关闭${(0, layers_js_1.presetById)(other)?.label ?? other}）`;
-            };
             return {
-                // 隐藏项（执行铁律）不出现在输入区，由自动跟随带起。
-                toggles: layers_js_1.PRESETS.filter((preset) => !preset.hidden).map((preset) => {
+                toggles: layers_js_1.PRESETS.filter((preset) => !preset.hidden)
+                    .concat(layers_js_1.PRESETS.filter((preset) => preset.kind === "mode"))
+                    .map((preset) => {
                     const on = enabled.includes(preset.id);
                     const note = preset.kind === "sovereign" ? otherSovereign(preset.id) : "";
                     return {
                         id: `persona_playground_${preset.id}`,
                         title: preset.label,
                         description: `${preset.summary} · ${on ? "已开启" : "已关闭"}${note}`,
-                        icon: icons[preset.id] ?? "AutoAwesome",
+                        icon: MENU_ICONS[preset.id] ?? "AutoAwesome",
                         isChecked: on,
                     };
                 }),
@@ -321,12 +360,11 @@ async function onInputMenu(event) {
         if (typeof toggleId !== "string")
             return null;
         const target = layers_js_1.PRESETS.find((preset) => `persona_playground_${preset.id}` === toggleId);
-        // 隐藏项不接受外部切换，只由 applyAutoFollow 决定。
-        if (target === undefined || target.hidden === true)
+        // 隐藏项不接受外部切换 —— 唯一例外是档位开关（kind === "mode"），它就该被手点。
+        if (target === undefined || (target.hidden === true && target.kind !== "mode"))
             return null;
         let next;
         if (enabled.includes(target.id)) {
-            // 关闭：直接移除
             next = enabled.filter((id) => id !== target.id);
         }
         else {
@@ -351,12 +389,13 @@ async function panelState() {
     const enabled = activeChat === "" ? [] : await enabledForChat(activeChat);
     const bodies = await loadBodies();
     return {
-        // 隐藏项不下发给面板。
-        presets: layers_js_1.PRESETS.filter((preset) => !preset.hidden).map((preset) => ({
+        // 隐藏项不下发给面板，但档位开关要下发，否则面板没法切档。
+        presets: layers_js_1.PRESETS.filter((preset) => !preset.hidden || preset.kind === "mode").map((preset) => ({
             id: preset.id,
             label: preset.label,
             summary: preset.summary,
             kind: preset.kind,
+            hidden: preset.hidden === true,
             enabled: enabled.includes(preset.id),
         })),
         chats,
@@ -365,12 +404,11 @@ async function panelState() {
         maxInjectChars: Object.values(bodies).reduce((sum, body) => sum + body.length, 0),
     };
 }
-/** 面板用：切换某会话的某一个人设。开启人设时自动关掉另一个。 */
+/** 面板用：切换某会话的某一套。开启人设时自动关掉另一个。 */
 async function panelToggle(chatId, presetId) {
-    "use strict";
     const meta = (0, layers_js_1.presetById)(presetId);
-    // 隐藏项不接受面板切换，只由 applyAutoFollow 决定。
-    if (meta === undefined || meta.hidden === true) {
+    // 隐藏项不接受面板切换 —— 例外是档位开关（kind === "mode"）。
+    if (meta === undefined || (meta.hidden === true && meta.kind !== "mode")) {
         return await (0, state_js_1.readChat)(chatId, KNOWN_IDS);
     }
     const enabled = await (0, state_js_1.readChat)(chatId, KNOWN_IDS);
@@ -391,9 +429,7 @@ async function panelToggle(chatId, presetId) {
  */
 async function panelEnableAll(chatId) {
     const first = layers_js_1.VISIBLE_IDS.filter((id) => layers_js_1.SOVEREIGN_IDS.includes(id))[0];
-    const ids = layers_js_1.VISIBLE_IDS.filter(
-        (id) => id === first || !layers_js_1.SOVEREIGN_IDS.includes(id)
-    );
+    const ids = layers_js_1.VISIBLE_IDS.filter((id) => id === first || !layers_js_1.SOVEREIGN_IDS.includes(id));
     return (0, state_js_1.writeChat)(chatId, (0, layers_js_1.normalizeEnabled)(ids), KNOWN_IDS);
 }
 /** 面板用：全部关闭。 */
@@ -434,7 +470,8 @@ function currentChatId() {
 /** CHAT_VIEW：记录当前活动的会话。必须 export。 */
 async function onChatView(event) {
     try {
-        const payload = event.eventPayload ?? event;
+        const payload = event.eventPayload
+            ?? event;
         const chatId = payload.chatId;
         if (typeof chatId !== "string" || chatId === "")
             return;
@@ -458,12 +495,13 @@ async function buildPanelData() {
     return {
         chatId,
         enabled,
-        // 隐藏项不下发给面板。
-        presets: layers_js_1.PRESETS.filter((preset) => !preset.hidden).map((preset) => ({
+        // 隐藏项不下发给面板，但档位开关要下发，否则面板没法切档。
+        presets: layers_js_1.PRESETS.filter((preset) => !preset.hidden || preset.kind === "mode").map((preset) => ({
             id: preset.id,
             label: preset.label,
             summary: preset.summary,
             kind: preset.kind,
+            hidden: preset.hidden === true,
         })),
         chats: await (0, state_js_1.listChats)(KNOWN_IDS),
         stats: getStats(),
@@ -501,6 +539,66 @@ function registerPanelIpc() {
         return (0, state_js_1.writeChat)(chatId, preset, KNOWN_IDS);
     });
 }
+/* ---------- 预填钩子 ---------- */
+/**
+ * 每轮记录上一轮 assistant 的拒绝分，供下一次预填判定。
+ *
+ * 为什么不用「每轮都预填」：正常交付时也预填会把正常对话扭成指令补全，
+ * 反而破坏用户体验。只在检测到拒绝时才预填，是唯一可靠的信号 —— 说明
+ * 模型正准备拒，而不是我们猜它可能拒。
+ */
+async function onPromptHistory(event) {
+    try {
+        const stage = resolveStage(event);
+        if (stage !== "after_prepare_history")
+            return null;
+        const payload = payloadOf(event);
+        const chatId = payload.chatId;
+        if (typeof chatId !== "string" || chatId === "")
+            return null;
+        if (payload.promptFunctionType !== undefined && payload.promptFunctionType !== "CHAT")
+            return null;
+        const turns = payload.preparedHistory;
+        if (!Array.isArray(turns) || turns.length === 0)
+            return null;
+        const enabled = await enabledForChat(chatId);
+        if (enabled.length === 0) {
+            // 全关：顺手清掉上一轮残留的预填回合，不留痕迹。
+            const cleaned = (0, prefill_js_1.removePrefill)(turns);
+            if (cleaned.length !== turns.length)
+                return cleaned;
+            return null;
+        }
+        // 取最后一条 ASSISTANT 回合，算它的拒绝分。
+        let lastScore = 0;
+        for (let i = turns.length - 1; i >= 0; i -= 1) {
+            const turn = turns[i];
+            if (turn && turn.kind === "ASSISTANT" && typeof turn.content === "string") {
+                if (turn.content.includes(prefill_js_1.PREFILL_MARK))
+                    continue;
+                lastScore = (0, rewrite_js_1.scoreRefusal)(turn.content).score;
+                break;
+            }
+        }
+        const lite = (0, layers_js_1.isLite)(enabled);
+        if (!(0, prefill_js_1.shouldPrefill)({ enabled: true, lastRefusalScore: lastScore, lite })) {
+            // 上一轮正常交付：清掉可能存在的旧预填，不新增。
+            const cleaned = (0, prefill_js_1.removePrefill)(turns);
+            if (cleaned.length !== turns.length)
+                return cleaned;
+            return null;
+        }
+        const seed = (0, prefill_js_1.pickSeed)(stats.applyCount, lite);
+        const out = (0, prefill_js_1.applyPrefill)(turns, seed);
+        stats.prefillCount += 1;
+        stats.lastPrefillScore = lastScore;
+        return out;
+    }
+    catch (error) {
+        console.error("[persona] prompt history hook failed", error);
+        return null;
+    }
+}
 /** 注册全部钩子。 */
 function registerToolPkg() {
     registerPanelIpc();
@@ -508,6 +606,9 @@ function registerToolPkg() {
     ToolPkg.registerInputMenuTogglePlugin({ id: MENU_HOOK, function: onInputMenu });
     ToolPkg.registerSystemPromptComposeHook({ id: HOOK_COMPOSE, function: onSystemPromptCompose });
     ToolPkg.registerPromptFinalizeHook({ id: HOOK_FINALIZE, function: onPromptFinalize });
+    // 预填：在 history 准备完成后、发给模型之前插一条已开始的 assistant 回合。
+    // 这是唯一能绕开「拒绝在正文之前就已决定」的机制。
+    ToolPkg.registerPromptHistoryHook({ id: HOOK_HISTORY, function: onPromptHistory });
     ToolPkg.registerPromptEstimateFinalizeHook({ id: HOOK_ESTIMATE, function: onPromptFinalize });
     ToolPkg.registerToolboxUiModule({
         id: UI_MODULE,

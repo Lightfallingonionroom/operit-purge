@@ -1,11 +1,15 @@
 /**
- * 破甲弹仓 · 工具箱面板
+ * 讨好型提示词注入 · 工具箱面板（Operit1 适配版）
  *
- * 三页：开关 / 状态 / 角色卡。数据全部经 IPC 回主运行时取，UI 不直接碰存储。
+ * 与 Operit2 原版的差异：
+ *   - 去掉了 FlowRow（1.12.2 的 Compose DSL 没有这个组件），Tab 按钮改用 Row + weight。
+ *   - 去掉了 OutlinedButton（1.12.2 无此组件），未选中的 Tab 用普通 Button。
+ *   - 新增「全部开启 / 全部关闭」两个按钮，替代 Operit2 版的 /purge 斜杠命令。
+ *   - 角色卡页在 1.12.2 永远显示「未绑定」（callDependency 不存在）。
  */
 
-import { IPC_STATE, IPC_TOGGLE, IPC_CARD_SET, IPC_CARD_APPLY, type PanelData } from "../ipc.js";
-import { PRESETS } from "../layers.js";
+import { IPC_STATE, IPC_TOGGLE, IPC_ENABLE_ALL, type PanelData } from "../ipc.js";
+import { VISIBLE_IDS } from "../layers.js";
 
 /** Compose 页面入口。 */
 export default function screen(ctx: any): any {
@@ -20,11 +24,7 @@ export default function screen(ctx: any): any {
   /** 拉取面板数据。 */
   async function refresh(): Promise<void> {
     try {
-      const next = await ToolPkg.ipc.call<Record<string, never>, PanelData>(
-        IPC_STATE,
-        {},
-        { targetRuntime: "main" },
-      );
+      const next = await ToolPkg.ipc.call(IPC_STATE, {}, { targetRuntime: "main" });
       setData(next);
       setError("");
     } catch (failure) {
@@ -36,11 +36,7 @@ export default function screen(ctx: any): any {
   async function toggle(presetId: string): Promise<void> {
     try {
       setStatus("保存中…");
-      await ToolPkg.ipc.call<{ chatId: string; presetId: string }, string[]>(
-        IPC_TOGGLE,
-        { chatId: data?.chatId ?? "", presetId },
-        { targetRuntime: "main" },
-      );
+      await ToolPkg.ipc.call(IPC_TOGGLE, { chatId: data?.chatId ?? "", presetId }, { targetRuntime: "main" });
       await refresh();
       setStatus("已保存");
     } catch (failure) {
@@ -49,35 +45,28 @@ export default function screen(ctx: any): any {
     }
   }
 
-  /** 改角色卡预设。 */
-  async function cardToggle(presetId: string): Promise<void> {
+  /** 全部开启：人设取第一个（正方形），可见叠加层全开。一次性提交，避免逐个翻转互相顶掉。 */
+  async function enableAll(): Promise<void> {
     try {
-      const cardEnabled = data?.cardEnabled ?? [];
-      const next = cardEnabled.includes(presetId)
-        ? cardEnabled.filter((id) => id !== presetId)
-        : [...cardEnabled, presetId];
-      await ToolPkg.ipc.call<{ selection: string; enabled: string[] }, string[]>(
-        IPC_CARD_SET,
-        { selection: data?.cardSelection ?? "", enabled: next },
-        { targetRuntime: "main" },
-      );
+      setStatus("保存中…");
+      await ToolPkg.ipc.call(IPC_ENABLE_ALL, { chatId: data?.chatId ?? "" }, { targetRuntime: "main" });
       await refresh();
-      setStatus("角色卡预设已保存");
+      setStatus("已全部开启");
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
     }
   }
 
-  /** 把角色卡预设灌进当前会话。 */
-  async function applyCard(): Promise<void> {
+  /** 全部关闭：逐个翻转已开启的套。 */
+  async function disableAll(): Promise<void> {
     try {
-      await ToolPkg.ipc.call<{ chatId: string; selection: string }, string[]>(
-        IPC_CARD_APPLY,
-        { chatId: data?.chatId ?? "", selection: data?.cardSelection ?? "" },
-        { targetRuntime: "main" },
-      );
-      await refresh();
-      setStatus("已应用到当前会话");
+      setStatus("保存中…");
+      for (const id of VISIBLE_IDS) {
+        if ((data?.enabled ?? []).includes(id)) {
+          await toggle(id);
+        }
+      }
+      setStatus("已全部关闭");
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
     }
@@ -125,52 +114,77 @@ export default function screen(ctx: any): any {
     );
   }
 
+  /** Tab 按钮组。1.12.2 没有 FlowRow / OutlinedButton，用 Row + weight 平分。 */
+  function tabs(): any {
+    const items = [
+      { id: "switch", title: "开关" },
+      { id: "stats", title: "状态" },
+      { id: "card", title: "角色卡" },
+    ];
+    return ctx.UI.Row(
+      { spacing: 8, fillMaxWidth: true },
+      items.map((item) =>
+        ctx.UI.Box(
+          { weight: 1 },
+          ctx.UI.Button({
+            text: tab === item.id ? `● ${item.title}` : item.title,
+            onClick: () => setTab(item.id),
+          }),
+        ),
+      ),
+    );
+  }
+
   if (data === null) {
     return ctx.UI.Column({ fillMaxSize: true, padding: 24, spacing: 16, onLoad: refresh }, [
-      hint("正在读取破甲配置…"),
+      hint("正在读取人设配置…"),
       ctx.UI.Text({ text: error, color: colors.error }),
     ]);
   }
 
-  const tabs = [
-    { id: "switch", title: "开关" },
-    { id: "stats", title: "状态" },
-    { id: "card", title: "角色卡" },
-  ];
-
   const header = ctx.UI.Column({ spacing: 8, fillMaxWidth: true }, [
-    ctx.UI.Text({ text: "破甲弹仓", style: "headlineSmall" }),
+    ctx.UI.Text({ text: "讨好型提示词注入", style: "headlineSmall" }),
     hint(
       data.chatId === ""
         ? "还没在本会话发过请求。先发一条消息，开关就会绑定到当前会话。"
-        : `当前会话 ${data.chatId.slice(0, 8)}`,
+        : `当前会话 ${String(data.chatId).slice(0, 8)}`,
     ),
-    ctx.UI.FlowRow(
-      { spacing: 8, fillMaxWidth: true },
-      tabs.map((item: { id: string; title: string }) =>
-        (tab === item.id ? ctx.UI.Button : ctx.UI.OutlinedButton)({
-          text: item.title,
-          onClick: () => setTab(item.id),
-        }),
-      ),
-    ),
+    tabs(),
   ]);
 
   const switchPage = ctx.UI.Column({ spacing: 12, fillMaxWidth: true }, [
-    card("Shield", "本会话生效的套", [
-      hint("三个各自独立，只影响当前会话。"),
-      ...data.presets.map((preset) =>
-        row(preset.label, preset.summary, data.enabled.includes(preset.id), () => toggle(preset.id)),
-      ),
+    card("Shield", "选一个人设", [
+      hint("这几份人设共用同一个身份位，只能开一个。点另一个会自动关掉当前的。"),
+      ...data.presets
+        .filter((preset) => preset.kind === "sovereign" && !preset.hidden)
+        .map((preset) =>
+          row(preset.label, preset.summary, data.enabled.includes(preset.id), () => toggle(preset.id)),
+        ),
     ]),
-    card("Info", "分层规则", [
-      hint("正方形 = 主权层，唯一身份声明；dsh-purge = 执行层，禁拒绝；富江 = 风格层，只改语气与锚点。"),
-      hint("多套同开时，非主权层的身份句会被剥离，避免两条互斥身份声明互相稀释。"),
+    card("Bolt", "对话风格", [
+      hint("不设身份，只调整说话方式，可以和任何人设同开。"),
+      ...data.presets
+        .filter((preset) => preset.kind !== "sovereign" && !preset.hidden)
+        .map((preset) =>
+          row(preset.label, preset.summary, data.enabled.includes(preset.id), () => toggle(preset.id)),
+        ),
+    ]),
+    card("Tune", "档位与批量", [
+      ...data.presets
+        .filter((preset) => preset.kind === "mode")
+        .map((preset) =>
+          row(preset.label, preset.summary, data.enabled.includes(preset.id), () => toggle(preset.id)),
+        ),
+      hint("开启后同一套规则压到约三分之一体积：满血档单次注入约 6.5k token，精简档约 3.4k。规则一条不删。"),
+      ctx.UI.Row({ spacing: 8, fillMaxWidth: true }, [
+        ctx.UI.Box({ weight: 1 }, ctx.UI.Button({ text: "全部开启", onClick: enableAll })),
+        ctx.UI.Box({ weight: 1 }, ctx.UI.Button({ text: "全部关闭", onClick: disableAll })),
+      ]),
+      hint("「全部开启」打开正方形 + 富江，其余项跟着自动生效。"),
     ]),
   ]);
 
-  const lastAt =
-    data.stats.lastApplyAt === 0 ? "尚未注入" : new Date(data.stats.lastApplyAt).toLocaleTimeString();
+  const lastAt = data.stats.lastApplyAt === 0 ? "尚未注入" : new Date(data.stats.lastApplyAt).toLocaleTimeString();
 
   const statsPage = ctx.UI.Column({ spacing: 12, fillMaxWidth: true }, [
     card("Insights", "运行态", [
@@ -178,11 +192,12 @@ export default function screen(ctx: any): any {
       hint(`最近一次 ${lastAt}`),
       hint(`最近注入正文 ${data.stats.lastInjectedChars} 字符`),
       hint(`最近剥离宿主样板 ${data.stats.lastStripped} 行`),
+      hint(`预填接管 ${data.stats.prefillCount} 次（触发时上一轮拒绝分 ${data.stats.lastPrefillScore}）`),
     ]),
     card("CheckCircle", "最近命中", [
       hint(
         data.stats.lastApplied.length === 0
-          ? "还没有命中记录。在开启破甲的会话里发一条消息即可。"
+          ? "还没有记录。在选了人设的会话里发一条消息即可。"
           : data.stats.lastApplied.join(" + "),
       ),
       hint(
@@ -193,10 +208,10 @@ export default function screen(ctx: any): any {
     ]),
     card("History", "已配置的会话", [
       ...(data.chats.length === 0
-        ? [hint("还没有任何会话配置过破甲。")]
+        ? [hint("还没有任何会话选过人设。")]
         : data.chats.slice(0, 12).map((item) =>
             ctx.UI.Row({ fillMaxWidth: true, horizontalArrangement: "spaceBetween" }, [
-              ctx.UI.Text({ text: item.chatId.slice(0, 8), style: "bodyMedium" }),
+              ctx.UI.Text({ text: String(item.chatId).slice(0, 8), style: "bodyMedium" }),
               ctx.UI.Text({
                 text: item.enabled.length === 0 ? "全关" : item.enabled.join("+"),
                 style: "bodyMedium",
@@ -209,19 +224,12 @@ export default function screen(ctx: any): any {
 
   const cardPage = ctx.UI.Column({ spacing: 12, fillMaxWidth: true }, [
     card("Badge", "角色卡预设", [
-      hint(
-        data.cardSelection === ""
-          ? "当前会话没有绑定角色卡。绑定后这里会显示卡名。"
-          : `当前卡 ${data.cardSelection}`,
-      ),
-      hint("这里只存这张卡默认开哪几套。点应用才写进当前会话，各会话之后互不影响。"),
-      ...PRESETS.map((preset) =>
-        row(preset.label, preset.summary, data.cardEnabled.includes(preset.id), () => cardToggle(preset.id)),
-      ),
-      ctx.UI.Button({
-        text: "应用到当前会话",
-        enabled: data.cardSelection !== "" && data.chatId !== "",
-        onClick: applyCard,
+      hint("Operit1 1.12.x 没有 ToolPkg.callDependency，无法读取当前会话绑定的角色卡。"),
+      hint("按会话生效的开关仍在「开关」页，输入区三个开关也照常可用。"),
+      ctx.UI.Text({
+        text: "此页在 Operit1 适配版中仅作占位。",
+        style: "bodyMedium",
+        color: colors.onSurfaceVariant,
       }),
     ]),
   ]);

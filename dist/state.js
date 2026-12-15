@@ -1,3 +1,4 @@
+"use strict";
 /**
  * 破甲弹仓 · Operit1 (1.12.x) 适配版 · 持久化层
  *
@@ -8,8 +9,13 @@
  *
  * 写入采用「先写临时文件再改名」的原子策略，避免宿主被杀时留下半截 JSON。
  * 读取失败时自愈：解析错误就当作空配置重新开始。
+ *
+ * 存储形态刻意分两层：
+ *   - chats:  按 chatId 存「这个会话开了哪几套」。这是运行时唯一真相，
+ *             提示词钩子每轮只读这里，不读角色卡。
+ *   - cards:  按角色卡 selection 存「这张卡默认用哪几套」。纯 UI 预设，
+ *             选择卡片时把值写进当前会话，之后会话与会话互不影响。
  */
-"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.STATE_FILE = void 0;
 exports.load = load;
@@ -18,67 +24,70 @@ exports.writeChat = writeChat;
 exports.writeChatIfChanged = writeChatIfChanged;
 exports.readCard = readCard;
 exports.writeCard = writeCard;
+exports.listChats = listChats;
 exports.clearChat = clearChat;
 exports.clearCard = clearCard;
-exports.listChats = listChats;
 exports.snapshot = snapshot;
 exports.debugState = debugState;
-
 const STATE_FILE = "purge_bindings.json";
+exports.STATE_FILE = STATE_FILE;
 /** 旧包的 toolpkg_id。改名后用于一次性软迁移用户配置。 */
 const LEGACY_PKG_ID = "com.operit.dsh_purge";
-exports.STATE_FILE = STATE_FILE;
-
 /** 内存态。首次 load() 时从磁盘读入。 */
 let cache = null;
 let loading = null;
 let configDir = "";
-
 /** 归一化套 id 列表：去重、丢掉未知 id、保持 PRESETS 顺序。 */
 function normalizeIds(ids, knownIds) {
-    if (!Array.isArray(ids)) return [];
+    if (!Array.isArray(ids))
+        return [];
     const set = new Set(ids.filter((value) => typeof value === "string"));
     return knownIds.filter((id) => set.has(id));
 }
-
 /** 取持久化目录。失败时退回到只读内存态（不落盘）。 */
 function resolveDir() {
-    if (configDir !== "") return configDir;
+    if (configDir !== "")
+        return configDir;
     try {
         const dir = ToolPkg.getConfigDir();
         if (typeof dir === "string" && dir.trim() !== "") {
             configDir = dir.trim().replace(/\/+$/, "");
         }
-    } catch (_a) {
+    }
+    catch (_a) {
         configDir = "";
     }
     return configDir;
 }
-
 /** 空结构。 */
 function empty() {
     return { chats: {}, cards: {}, _v: 1 };
 }
-
 /** 修掉旧版本或外部改动留下的畸形结构。 */
 function sanitize(store) {
-    if (!store || typeof store !== "object" || Array.isArray(store)) return empty();
-    if (typeof store.chats !== "object" || store.chats === null) store.chats = {};
-    if (typeof store.cards !== "object" || store.cards === null) store.cards = {};
-    return store;
+    if (!store || typeof store !== "object" || Array.isArray(store))
+        return empty();
+    const value = store;
+    if (typeof value.chats !== "object" || value.chats === null)
+        value.chats = {};
+    if (typeof value.cards !== "object" || value.cards === null)
+        value.cards = {};
+    return value;
 }
-
 /** 读磁盘。任何异常都退化为空配置，不让整个钩子链断掉。 */
 async function readFromDisk() {
     const dir = resolveDir();
-    if (dir === "") return empty();
+    if (dir === "")
+        return empty();
     const path = `${dir}/${STATE_FILE}`;
     try {
         const result = await Tools.Files.read(path);
         const content = result && typeof result.content === "string" ? result.content : "";
-        if (content.trim() === "") return await tryMigrateLegacy();
+        if (content.trim() === "")
+            return await tryMigrateLegacy();
         return sanitize(JSON.parse(content));
-    } catch (_a) {
+    }
+    catch (_a) {
         // 文件不存在或 JSON 损坏：先看能不能从旧包配置目录搬一份过来。
         return await tryMigrateLegacy();
     }
@@ -95,114 +104,131 @@ async function readFromDisk() {
 async function tryMigrateLegacy() {
     try {
         const dir = resolveDir();
-        if (dir === "") return empty();
+        if (dir === "")
+            return empty();
         // 配置目录形如 .../plugins/<toolpkg_id>，把最后一段换成旧 id 即为旧目录。
         const idx = dir.lastIndexOf("/");
-        if (idx <= 0) return empty();
+        if (idx <= 0)
+            return empty();
         const legacyDir = `${dir.slice(0, idx)}/${LEGACY_PKG_ID}`;
-        if (legacyDir === dir) return empty();
+        if (legacyDir === dir)
+            return empty();
         const legacyPath = `${legacyDir}/${STATE_FILE}`;
         const result = await Tools.Files.read(legacyPath);
         const content = result && typeof result.content === "string" ? result.content : "";
-        if (content.trim() === "") return empty();
+        if (content.trim() === "")
+            return empty();
         const store = sanitize(JSON.parse(content));
         // 搬到新目录，下次就不用再迁移了。
         await writeToDisk(store);
         console.log(`[persona] migrated legacy bindings from ${legacyDir}`);
         return store;
-    } catch (_a) {
+    }
+    catch (_a) {
         return empty();
     }
 }
-
 /** 写磁盘。先写 .tmp 再改名，保证宿主被杀时不留下半截 JSON。 */
 async function writeToDisk(store) {
     const dir = resolveDir();
-    if (dir === "") return false;
+    if (dir === "")
+        return false;
     const path = `${dir}/${STATE_FILE}`;
     const tmpPath = `${dir}/.${STATE_FILE}.tmp`;
     const payload = JSON.stringify(store, null, 2);
     try {
         await writeText(tmpPath, payload);
         try {
-            const mover = Tools.Files.move || Tools.Files.rename;
+            const files = Tools.Files;
+            const mover = files.move || files.rename;
             if (typeof mover === "function") {
                 await mover(tmpPath, path);
-            } else {
+            }
+            else {
                 await writeText(path, payload);
                 await removeQuietly(tmpPath);
             }
-        } catch (_a) {
+        }
+        catch (_a) {
             await writeText(path, payload);
             await removeQuietly(tmpPath);
         }
         return true;
-    } catch (error) {
+    }
+    catch (error) {
         console.error(`[dsh-purge] failed to persist ${STATE_FILE}`, error);
         return false;
     }
 }
-
 /** 兼容不同宿主版本的 Tools.Files.write 签名。 */
 async function writeText(path, content) {
-    if (typeof Tools.Files.write === "function") {
-        await Tools.Files.write(path, content);
+    const files = Tools.Files;
+    if (typeof files.write === "function") {
+        await files.write(path, content);
         return;
     }
-    if (typeof Tools.Files.writeText === "function") {
-        await Tools.Files.writeText(path, content);
+    if (typeof files.writeText === "function") {
+        await files.writeText(path, content);
         return;
     }
     throw new Error("Tools.Files.write is unavailable");
 }
-
 /** 尽力删除临时文件。 */
 async function removeQuietly(path) {
     try {
-        if (typeof Tools.Files.delete === "function") {
-            await Tools.Files.delete(path);
+        const files = Tools.Files;
+        if (typeof files.delete === "function") {
+            await files.delete(path);
         }
-    } catch (_a) {
+    }
+    catch (_a) {
         /* 忽略：临时文件残留不影响功能。 */
     }
 }
-
 /** 载入配置。只做一次，之后全部走内存缓存。 */
 async function load() {
-    if (cache === null) {
-        if (loading === null) {
-            loading = readFromDisk().then((store) => {
-                cache = store;
-                return store;
-            });
-        }
-        return loading;
+    if (cache !== null)
+        return cache;
+    if (loading === null) {
+        // readFromDisk 内部已 try/catch，但 Tools.Files 可能抛非 Error 的宿主对象，
+        // 这里再兜一层：任何异常都退化成空结构并**写进 cache**，
+        // 否则 loading 会变成一个永久 rejected 的 promise，之后每次调用都直接失败。
+        loading = readFromDisk()
+            .catch((error) => {
+            console.error("[dsh-purge] failed to load bindings, fallback to empty", error);
+            return empty();
+        })
+            .then((store) => {
+            cache = store;
+            return store;
+        });
     }
-    return cache;
+    return loading;
 }
-
 /** 读某会话开关。未配置过返回空列表（= 全关）。 */
 async function readChat(chatId, knownIds) {
-    if (!chatId) return [];
+    if (!chatId)
+        return [];
     const store = await load();
     const state = store.chats[chatId];
-    if (state === undefined) return [];
+    if (state === undefined)
+        return [];
     return normalizeIds(state.enabled, knownIds);
 }
-
 /** 写某会话开关。空列表也落盘，表示显式全关（区别于「从未配置」）。 */
 async function writeChat(chatId, enabled, knownIds) {
-    if (!chatId) return [];
+    if (!chatId)
+        return [];
     const store = await load();
     const normalized = normalizeIds(enabled, knownIds);
     store.chats[chatId] = { enabled: normalized, updatedAt: Date.now() };
     await writeToDisk(store);
     return normalized;
 }
-
 /** 同 writeChat，但值没变化时跳过磁盘 IO。输入菜单频繁刷新时用。 */
 async function writeChatIfChanged(chatId, enabled, knownIds) {
-    if (!chatId) return [];
+    if (!chatId)
+        return [];
     const store = await load();
     const normalized = normalizeIds(enabled, knownIds);
     const current = store.chats[chatId];
@@ -213,26 +239,26 @@ async function writeChatIfChanged(chatId, enabled, knownIds) {
     await writeToDisk(store);
     return normalized;
 }
-
 /** 读角色卡预设。 */
 async function readCard(selection, knownIds) {
-    if (!selection) return [];
+    if (!selection)
+        return [];
     const store = await load();
     const preset = store.cards[selection];
-    if (preset === undefined) return [];
+    if (preset === undefined)
+        return [];
     return normalizeIds(preset.enabled, knownIds);
 }
-
 /** 写角色卡预设。 */
 async function writeCard(selection, enabled, knownIds) {
-    if (!selection) return [];
+    if (!selection)
+        return [];
     const store = await load();
     const normalized = normalizeIds(enabled, knownIds);
     store.cards[selection] = { enabled: normalized, updatedAt: Date.now() };
     await writeToDisk(store);
     return normalized;
 }
-
 /** 列出所有已配置的会话，用于面板概览。 */
 async function listChats(knownIds) {
     const store = await load();
@@ -244,7 +270,6 @@ async function listChats(knownIds) {
     }))
         .sort((left, right) => right.updatedAt - left.updatedAt);
 }
-
 /** 清掉一个会话或卡片的配置。 */
 async function clearChat(chatId) {
     const store = await load();
@@ -256,12 +281,10 @@ async function clearCard(selection) {
     delete store.cards[selection];
     await writeToDisk(store);
 }
-
 /** 调试：当前内存态。 */
 function snapshot() {
     return cache;
 }
-
 /** 调试：完整的持久化路径与结构。 */
 async function debugState() {
     const store = await load();

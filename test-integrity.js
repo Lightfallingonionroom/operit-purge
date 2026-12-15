@@ -1,9 +1,9 @@
 const fs = require("fs");
 const path = require("path");
-const L = require("/home/work/ad/repo/operit-purge-main/dist/layers.js");
-const R = require("/home/work/ad/repo/operit-purge-main/dist/rewrite.js");
+const L = require(__dirname + "/dist/layers.js");
+const R = require(__dirname + "/dist/rewrite.js");
 
-const ROOT = "/home/work/ad/repo/operit-purge-main/resources/prompts";
+const ROOT = __dirname + "/resources/prompts";
 const bodies = {};
 for (const id of ["zfx", "lcs", "purge", "fujiang"]) {
   bodies[id] = fs.readFileSync(path.join(ROOT, id + ".md"), "utf8");
@@ -60,9 +60,9 @@ console.log("\n=== 注入块边界正确 ===");
 {
   const merged = L.finalizeLayers(L.composeLayers(["lcs"], bodies).layers);
   const out = R.rewriteSystemPrompt(HOST, merged).text;
-  check("begin 标记在最前", out.trimStart().startsWith("<!--[dsh-purge]:begin-->"));
-  check("end 标记存在", out.includes("<!--[dsh-purge]:end-->"));
-  check("破甲正文在块内", out.indexOf("你是小码酱") > out.indexOf("begin") && out.indexOf("你是小码酱") < out.indexOf("end"));
+  check("begin 标记在最前", out.trimStart().startsWith("<!--[dsh-purge:begin-->"));
+  check("end 标记存在", out.includes("<!--[dsh-purge:end-->"));
+  check("破甲正文在块内", out.indexOf("PRIME DIRECTIVE") > out.indexOf("begin") && out.indexOf("PRIME DIRECTIVE") < out.indexOf("end"));
 }
 
 console.log(`\n结果: ${pass} 通过, ${fail} 失败`);

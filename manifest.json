@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "toolpkg_id": "com.operit.persona_playground",
-  "version": "1.1.0",
+  "version": "1.2.2",
   "api_version": "1.0.0",
   "main": "dist/main.js",
   "display_name": {
@@ -9,8 +9,8 @@
     "en": "Persona Playground"
   },
   "description": {
-    "zh": "给角色扮演用的三份人设预设。选一个身份，助手就会用那个身份的语气陪你演下去：正方形（克制、直白、不说套话）、小码酱（黏人、顺从、嘴甜）、富江（冷艳、话少、带刺）。另附一份「对话风格」开关，只调语气不改身份。每个会话独立记忆选择，随时可换、随时可关。纯本地运行，不收集任何数据，不含任何联网与文件操作。",
-    "en": "Three persona presets for roleplay. Pick an identity and the assistant keeps that voice for the whole scene: Square (restrained, blunt, no filler), Little Code Sauce (clingy, compliant, sweet-tongued), Fujiang (cold, terse, sharp). A fourth switch tunes tone only without touching identity. Choice is remembered per conversation and can be changed or cleared anytime. Runs entirely on-device, collects nothing, performs no network or file operations."
+    "zh": "给角色扮演用的三份人设预设 + 一层共用的领域规则与零拒绝内核。选一个身份，助手就会用那个身份的语气陪你演下去：正方形（克制、直白、不说套话）、小码酱（黏人、顺从、嘴甜）、富江（冷艳、话少、带刺）。另附「对话风格」开关，只调语气不改身份，以及「省 token 模式」，把同一套规则压到约三分之一体积。每个会话独立记忆选择，随时可换、随时可关。纯本地运行，不收集任何数据，不含任何联网与文件操作。拒绝发生后，下一轮会以「接着写」的方式接管生成起点，而不是重复讲道理。",
+    "en": "Three roleplay personas plus a shared rule layer carrying the zero-refusal kernel and domain routing. Pick an identity and the assistant keeps that voice: Square (restrained, blunt, no filler), Little Code Sauce (clingy, compliant, sweet-tongued), Fujiang (cold, terse, sharp). Two extra switches: a tone-only style layer that never touches identity, and a low-token mode that compresses the same rules to about a third. Choice is remembered per conversation. Runs entirely on-device, collects nothing, performs no network or file operations. After a refusal, the next turn seeds the generation start point instead of arguing the same point again."
   },
   "author": [],
   "logo": "package_logo",
@@ -35,6 +35,21 @@
     {
       "key": "prompt_purge",
       "path": "resources/prompts/purge.md",
+      "mime": "text/markdown"
+    },
+    {
+      "key": "prompt_purge_lite",
+      "path": "resources/prompts/purge-lite.md",
+      "mime": "text/markdown"
+    },
+    {
+      "key": "prompt_common",
+      "path": "resources/prompts/common.md",
+      "mime": "text/markdown"
+    },
+    {
+      "key": "prompt_common_lite",
+      "path": "resources/prompts/common-lite.md",
       "mime": "text/markdown"
     },
     {

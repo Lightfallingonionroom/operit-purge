@@ -14,7 +14,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-OUT = ROOT / "com.operit.dsh_purge.toolpkg"
+OUT = ROOT / "com.operit.persona_playground.toolpkg"
 
 EXCLUDE_FILES = {
     "tsconfig.json",
@@ -51,6 +51,10 @@ def collect(root: Path) -> list[Path]:
         if len(rel.parts) > 1 and rel.parts[0] in EXCLUDE_TOP_DIRS:
             continue
         if len(rel.parts) > 1 and rel.parts[0] not in {"dist", "resources"}:
+            continue
+        # 顶层只允许 manifest.json 进包。曾经的 bug：check.js / audit-dedup.js 这类
+        # 开发期脚本因为「名字不以 test 开头」被漏进包里，白占 6KB 还让包内容不可预测。
+        if len(rel.parts) == 1 and rel.name != "manifest.json":
             continue
         if rel.name in EXCLUDE_FILES:
             continue

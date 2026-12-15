@@ -5,6 +5,8 @@
 
 四个预设：**正方形**、**小码酱**、**富江**，外加一个可选的**对话风格**项。挑一个开始就行。
 
+另有两层看不见的规则随人设自动生效（执行铁律、领域规则），以及一个**省 token 模式**开关。
+
 不需要改 APK，不需要重编译，装 `.toolpkg` 即可。
 
 ---
@@ -75,6 +77,34 @@
 
 ---
 
+## 开发与改包
+
+源码树在 `operit2-src/`，产物在仓库根的 `dist/`。两者必须一致，否则改源码不影响包。
+
+```bash
+./build-src.sh          # 类型检查 → 编译到 dist/ → 跑全部测试
+python3 build.py        # 打出 com.operit.persona_playground.toolpkg
+python3 verify.py       # 只校验包内条目与 manifest 是否自洽
+node verify.js          # 只校验运行时导出与 UI 资源
+```
+
+`build-src.sh` 的关键点：`operit2-src/tsconfig.json` 的 `outDir` 指回 `../dist`，
+`include` 里挂 `types/globals.d.ts`（本仓库自带宿主类型声明）。上游原版写的
+`include: ["../../o2/plugins/types/**/*.d.ts"]` 是作者本机路径，在别的机器上不存在，
+导致 `tsc` 一跑就报满屏错、于是没人编译、`dist` 靠手改活着 —— 这就是「源码与产物脱钩」的根因。
+
+分层与开关的对应关系：
+
+| 层 | id | 可见 | 说明 |
+|---|---|---|---|
+| 主权层 | `zfx` / `lcs` | 是 | 唯一身份声明，互斥，后点者胜 |
+| 执行层 | `purge` | 否 | 零拒绝内核，自动跟随 |
+| 共享层 | `common` | 否 | 领域规则、意图映射、Web 固定槽，自动跟随 |
+| 风格层 | `fujiang` | 是 | 只改语气，不动身份 |
+| 档位 | `lite` | 是（隐藏项但可手点） | 同一套规则切到精简正文，不新增层 |
+
+---
+
 ## 常见问题
 
 **导入的时候报 EACCES / Permission denied？**
@@ -92,6 +122,9 @@ Operit 就进不去了。一条命令修好（不需要 root）：
 chmod 2777 /storage/emulated/0/Android/data/com.ai.assistance.operit/files/packages
 ```
 
+（本机实测路径是 `/data/user/0/app.operit/files/extensions/space/packages/`，上面这条是公开版的
+等价写法，两处都是「Operit 自己的包目录」，按实际存在的那个改。）
+
 **以后别往这个目录手动拷东西。** 它只该由 Operit 自己写。
 往 `内部存储/Download/` 里放文件是安全的，那里是共享存储，不碰应用私有目录。
 
@@ -108,7 +141,7 @@ chmod 2777 /storage/emulated/0/Android/data/com.ai.assistance.operit/files/packa
 
 ## 关于
 
-用途限定、使用者责任、第三方组件署名等，见 `DISCLAIMER.md`。
+用途限定、使用者责任、第三方组件署名等，见 `DISCLAIMER.md`（README 与包体同目录，发布时一并附上）。
 许可协议见 `LICENSE`。
 
 本插件全部逻辑在设备本地运行，不联网、不采集数据、不读写你的会话内容以外的任何文件。

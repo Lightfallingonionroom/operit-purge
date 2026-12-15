@@ -1,7 +1,7 @@
 /**
  * 破甲弹仓 · 打包脚本
  *
- * 产出：com.operit.dsh_purge.toolpkg（zip 格式，根目录直接放 manifest.json）
+ * 产出：com.operit.persona_playground.toolpkg（zip 格式，根目录直接放 manifest.json）
  * 排除：verify.js / build.js / *.md / *.ts / 任何开发期文件
  */
 "use strict";
@@ -10,7 +10,7 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 
 const ROOT = __dirname;
-const OUT = path.join(ROOT, "com.operit.dsh_purge.toolpkg");
+const OUT = path.join(ROOT, "com.operit.persona_playground.toolpkg");
 
 // 先跑校验
 try {

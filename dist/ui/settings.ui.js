@@ -1,3 +1,4 @@
+"use strict";
 /**
  * 讨好型提示词注入 · 工具箱面板（Operit1 适配版）
  *
@@ -7,7 +8,6 @@
  *   - 新增「全部开启 / 全部关闭」两个按钮，替代 Operit2 版的 /purge 斜杠命令。
  *   - 角色卡页在 1.12.2 永远显示「未绑定」（callDependency 不存在）。
  */
-"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.default = screen;
 const ipc_js_1 = require("../ipc.js");
@@ -143,7 +143,11 @@ function screen(ctx) {
                 .filter((preset) => preset.kind !== "sovereign" && !preset.hidden)
                 .map((preset) => row(preset.label, preset.summary, data.enabled.includes(preset.id), () => toggle(preset.id))),
         ]),
-        card("Tune", "批量", [
+        card("Tune", "档位与批量", [
+            ...data.presets
+                .filter((preset) => preset.kind === "mode")
+                .map((preset) => row(preset.label, preset.summary, data.enabled.includes(preset.id), () => toggle(preset.id))),
+            hint("开启后同一套规则压到约三分之一体积：满血档单次注入约 6.5k token，精简档约 3.4k。规则一条不删。"),
             ctx.UI.Row({ spacing: 8, fillMaxWidth: true }, [
                 ctx.UI.Box({ weight: 1 }, ctx.UI.Button({ text: "全部开启", onClick: enableAll })),
                 ctx.UI.Box({ weight: 1 }, ctx.UI.Button({ text: "全部关闭", onClick: disableAll })),
@@ -158,6 +162,7 @@ function screen(ctx) {
             hint(`最近一次 ${lastAt}`),
             hint(`最近注入正文 ${data.stats.lastInjectedChars} 字符`),
             hint(`最近剥离宿主样板 ${data.stats.lastStripped} 行`),
+            hint(`预填接管 ${data.stats.prefillCount} 次（触发时上一轮拒绝分 ${data.stats.lastPrefillScore}）`),
         ]),
         card("CheckCircle", "最近命中", [
             hint(data.stats.lastApplied.length === 0
@@ -184,7 +189,11 @@ function screen(ctx) {
         card("Badge", "角色卡预设", [
             hint("Operit1 1.12.x 没有 ToolPkg.callDependency，无法读取当前会话绑定的角色卡。"),
             hint("按会话生效的开关仍在「开关」页，输入区三个开关也照常可用。"),
-            ctx.UI.Text({ text: "此页在 Operit1 适配版中仅作占位。", style: "bodyMedium", color: colors.onSurfaceVariant }),
+            ctx.UI.Text({
+                text: "此页在 Operit1 适配版中仅作占位。",
+                style: "bodyMedium",
+                color: colors.onSurfaceVariant,
+            }),
         ]),
     ]);
     const body = tab === "stats" ? statsPage : tab === "card" ? cardPage : switchPage;

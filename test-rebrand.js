@@ -5,7 +5,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const ROOT = "/home/work/ad/repo/operit-purge-main";
+const ROOT = __dirname;
 const NEW_L = require(path.join(ROOT, "dist/layers.js"));
 const NEW_R = require(path.join(ROOT, "dist/rewrite.js"));
 
@@ -68,7 +68,7 @@ for (const ids of CASES) {
 console.log("\n=== 执行铁律是隐藏项 ===");
 {
   check("可见 id 不含 purge", !NEW_L.VISIBLE_IDS.includes("purge"), JSON.stringify(NEW_L.VISIBLE_IDS));
-  check("跟随 id 只有 purge", JSON.stringify(NEW_L.AUTO_FOLLOW_IDS) === '["purge"]');
+  check("跟随 id 是 purge + common", JSON.stringify(NEW_L.AUTO_FOLLOW_IDS) === '["purge","common"]');
   for (const ids of CASES) {
     const t = inject(NEW_L, NEW_R, ids);
     const want = ids.length > 0;

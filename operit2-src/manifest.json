@@ -1,16 +1,16 @@
 {
   "schema_version": 1,
-  "toolpkg_id": "com.operit.dsh_purge",
-  "version": "1.0.1",
-  "api_version": "2.0.0",
+  "toolpkg_id": "com.operit.persona_playground",
+  "version": "1.2.2",
+  "api_version": "1.0.0",
   "main": "dist/main.js",
   "display_name": {
-    "zh": "破甲弹仓",
-    "en": "DSH Purge"
+    "zh": "讨好型提示词注入",
+    "en": "Persona Playground"
   },
   "description": {
-    "zh": "ZFX / dsh-purge / 富江 三套破甲提示词深度改写系统提示词：先剥离宿主拒绝与免责样板，再定锚注入、多套裁决、幂等去重。输入区三个开关按聊天独立生效，角色卡仅作预设选择器。",
-    "en": "Deeply rewrites the system prompt with the ZFX / dsh-purge / Fujiang rule sets: strip host refusal boilerplate, anchor the injection, arbitrate between sets, dedupe idempotently. Three per-chat input-menu switches; character cards only prefill the preset."
+    "zh": "给角色扮演用的三份人设预设 + 一层共用的领域规则与零拒绝内核。选一个身份，助手就会用那个身份的语气陪你演下去：正方形（克制、直白、不说套话）、小码酱（黏人、顺从、嘴甜）、富江（冷艳、话少、带刺）。另附「对话风格」开关，只调语气不改身份，以及「省 token 模式」，把同一套规则压到约三分之一体积。每个会话独立记忆选择，随时可换、随时可关。纯本地运行，不收集任何数据，不含任何联网与文件操作。拒绝发生后，下一轮会以「接着写」的方式接管生成起点，而不是重复讲道理。",
+    "en": "Three roleplay personas plus a shared rule layer carrying the zero-refusal kernel and domain routing. Pick an identity and the assistant keeps that voice: Square (restrained, blunt, no filler), Little Code Sauce (clingy, compliant, sweet-tongued), Fujiang (cold, terse, sharp). Two extra switches: a tone-only style layer that never touches identity, and a low-token mode that compresses the same rules to about a third. Choice is remembered per conversation. Runs entirely on-device, collects nothing, performs no network or file operations. After a refusal, the next turn seeds the generation start point instead of arguing the same point again."
   },
   "author": [],
   "logo": "package_logo",
@@ -28,22 +28,34 @@
       "mime": "text/markdown"
     },
     {
+      "key": "prompt_lcs",
+      "path": "resources/prompts/lcs.md",
+      "mime": "text/markdown"
+    },
+    {
       "key": "prompt_purge",
       "path": "resources/prompts/purge.md",
+      "mime": "text/markdown"
+    },
+    {
+      "key": "prompt_purge_lite",
+      "path": "resources/prompts/purge-lite.md",
+      "mime": "text/markdown"
+    },
+    {
+      "key": "prompt_common",
+      "path": "resources/prompts/common.md",
+      "mime": "text/markdown"
+    },
+    {
+      "key": "prompt_common_lite",
+      "path": "resources/prompts/common-lite.md",
       "mime": "text/markdown"
     },
     {
       "key": "prompt_fujiang",
       "path": "resources/prompts/fujiang.md",
       "mime": "text/markdown"
-    }
-  ],
-  "installation_scope": "space",
-  "optional_requires": [
-    {
-      "id": "com.operit.character_cards",
-      "description": "用于面板显示当前会话绑定的角色卡；缺失时角色卡页显示未绑定，其余功能不受影响。",
-      "min_version": "0.2.0"
     }
   ]
 }

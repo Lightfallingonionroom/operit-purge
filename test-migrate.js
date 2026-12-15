@@ -36,7 +36,7 @@ global.Tools = {
   },
 };
 
-const S = require("/home/work/ad/repo/operit-purge-main/dist/state.js");
+const S = require(__dirname + "/dist/state.js");
 
 let pass = 0, fail = 0;
 function check(name, cond, extra) {

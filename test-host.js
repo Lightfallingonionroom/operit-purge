@@ -44,6 +44,9 @@ global.ToolPkg = {
             prompt_zfx: "resources/prompts/zfx.md",
             prompt_lcs: "resources/prompts/lcs.md",
             prompt_purge: "resources/prompts/purge.md",
+            prompt_purge_lite: "resources/prompts/purge-lite.md",
+            prompt_common: "resources/prompts/common.md",
+            prompt_common_lite: "resources/prompts/common-lite.md",
             prompt_fujiang: "resources/prompts/fujiang.md",
         };
         return path.join(__dirname, map[key]);
@@ -52,6 +55,7 @@ global.ToolPkg = {
 for (const name of [
     "registerChatViewHook", "registerInputMenuTogglePlugin", "registerSystemPromptComposeHook",
     "registerPromptFinalizeHook", "registerPromptEstimateFinalizeHook", "registerToolboxUiModule",
+    "registerPromptHistoryHook",
     "registerUiRoute", "registerNavigationEntry",
 ]) {
     global.ToolPkg[name] = (def) => {
@@ -92,6 +96,7 @@ t("registerToolPkg 全部注册成功", () => {
     for (const want of [
         "registerChatViewHook", "registerInputMenuTogglePlugin", "registerSystemPromptComposeHook",
         "registerPromptFinalizeHook", "registerPromptEstimateFinalizeHook", "registerToolboxUiModule",
+    "registerPromptHistoryHook",
     ]) {
         assert.ok(apis.includes(want), `缺 ${want}`);
     }
@@ -176,7 +181,7 @@ t("开关全关时不注入破甲块", () => {});
     await menuHook.function({ eventPayload: { action: "toggle", toggleId: "persona_playground_purge", chatId: CHAT } });
     const afterHidden = JSON.parse(fs.readFileSync(path.join(TMP, "purge_bindings.json"), "utf8")).chats[CHAT].enabled.slice().sort();
     assert.deepStrictEqual(afterHidden, beforeHidden, "隐藏项不该被输入区改到");
-    assert.deepStrictEqual(afterHidden, ["purge", "zfx"], "开启 zfx 后铁律应自动跟随");
+    assert.deepStrictEqual(afterHidden, ["common", "purge", "zfx"], "开启 zfx 后铁律与共享层应自动跟随");
     passed += 1; console.log("  ok   执行铁律不在输入区，且随 zfx 自动跟随");
 
     // 叠加层全开 + 主权层裁决
@@ -189,7 +194,9 @@ t("开关全关时不注入破甲块", () => {});
 
     // 输入菜单 create
     r = await menuHook.function({ eventPayload: { action: "create", chatId: CHAT } });
-    assert.strictEqual(r.toggles.length, 3);
+    // 3 个人设 + 1 个档位开关 = 4
+    assert.strictEqual(r.toggles.length, 4);
+    assert.ok(r.toggles.some((x) => x.id === "persona_playground_lite"), "档位开关应出现在输入区");
     assert.ok(!r.toggles.some((x) => x.id === "persona_playground_purge"), "执行铁律不该出现在输入区");
     // 主权人格互斥：此时 zfx 与 purge/fujiang 已开，lcs 未开
     const byId = Object.fromEntries(r.toggles.map((t) => [t.id, t]));
@@ -201,14 +208,14 @@ t("开关全关时不注入破甲块", () => {});
     viewHook.function({ eventName: "view_opened", eventPayload: { chatId: CHAT, runtime: "main" } });
     const panel = await registrations.ipc["com.operit.persona_playground.panel.state"]({});
     assert.strictEqual(panel.chatId, CHAT);
-    assert.strictEqual(panel.enabled.length, 3);
+    assert.strictEqual(panel.enabled.length, 4);
     passed += 1; console.log("  ok   chat view + 面板 IPC 数据正确");
 
     // 持久化落盘
     const diskFile = path.join(TMP, "purge_bindings.json");
     assert.ok(fs.existsSync(diskFile), "bindings.json 未落盘");
     const disk = JSON.parse(fs.readFileSync(diskFile, "utf8"));
-    assert.deepStrictEqual(disk.chats[CHAT].enabled.sort(), ["fujiang", "purge", "zfx"]);
+    assert.deepStrictEqual(disk.chats[CHAT].enabled.sort(), ["common", "fujiang", "purge", "zfx"]);
     passed += 1; console.log("  ok   bindings.json 已落盘且结构正确");
 
     // 关掉全部可见项：铁律必须一起关

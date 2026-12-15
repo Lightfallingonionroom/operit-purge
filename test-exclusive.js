@@ -1,7 +1,7 @@
 /**
  * 互斥逻辑专项测试
  */
-const L = require("/home/work/ad/repo/operit-purge-main/dist/layers.js");
+const L = require(__dirname + "/dist/layers.js");
 
 let pass = 0, fail = 0;
 function eq(name, actual, expected) {
@@ -11,10 +11,10 @@ function eq(name, actual, expected) {
 }
 
 console.log("=== 1. PRESETS 结构 ===");
-eq("四套", L.PRESETS.map(p => p.id), ["zfx", "lcs", "purge", "fujiang"]);
+eq("六项（3 人设 + 铁律 + 共享层 + 档位）", L.PRESETS.map(p => p.id), ["zfx", "lcs", "purge", "common", "fujiang", "lite"]);
 eq("主权 id", L.SOVEREIGN_IDS, ["zfx", "lcs"]);
 eq("可见 id（执行铁律被隐藏）", L.VISIBLE_IDS, ["zfx", "lcs", "fujiang"]);
-eq("自动跟随 id", L.AUTO_FOLLOW_IDS, ["purge"]);
+eq("自动跟随 id", L.AUTO_FOLLOW_IDS, ["purge", "common"]);
 
 console.log("\n=== 2. resolveExclusive ===");
 eq("zfx+lcs 只能留一个（后者胜）", L.resolveExclusive(["zfx", "lcs"]), ["lcs"]);
@@ -55,14 +55,14 @@ eq("单独开 lcs 时隐藏层也降级", r5.demoted, ["purge"]);
 eq("lcs 层标题", r5.layers[0].startsWith("### 小码酱"), true);
 
 console.log("\n=== 7. 自动跟随 ===");
-eq("只开富江 → 追随铁律", L.normalizeEnabled(["fujiang"]), ["fujiang", "purge"]);
-eq("只开正方形 → 追随铁律", L.normalizeEnabled(["zfx"]), ["zfx", "purge"]);
-eq("开两个 → 只追随一次", L.normalizeEnabled(["zfx", "fujiang"]), ["zfx", "fujiang", "purge"]);
+eq("只开富江 → 追随铁律与共享层", L.normalizeEnabled(["fujiang"]), ["fujiang", "purge", "common"]);
+eq("只开正方形 → 追随铁律与共享层", L.normalizeEnabled(["zfx"]), ["zfx", "purge", "common"]);
+eq("开两个 → 各追随一次", L.normalizeEnabled(["zfx", "fujiang"]), ["zfx", "fujiang", "purge", "common"]);
 eq("全关 → 铁律也关", L.normalizeEnabled([]), []);
 eq("只传铁律 → 不成层", L.normalizeEnabled(["purge"]), []);
-eq("传入的铁律被去重", L.normalizeEnabled(["zfx", "purge"]), ["zfx", "purge"]);
-eq("互斥 + 跟随叠加", L.normalizeEnabled(["zfx", "lcs"]), ["lcs", "purge"]);
-eq("换人设后铁律仍在", L.normalizeEnabled(["zfx", "purge", "lcs"]), ["lcs", "purge"]);
+eq("传入的隐藏项被去重", L.normalizeEnabled(["zfx", "purge"]), ["zfx", "purge", "common"]);
+eq("互斥 + 跟随叠加", L.normalizeEnabled(["zfx", "lcs"]), ["lcs", "purge", "common"]);
+eq("换人设后铁律仍在", L.normalizeEnabled(["zfx", "purge", "lcs"]), ["lcs", "purge", "common"]);
 
 console.log("\n=== 6. 身份剥离 ===");
 const withIdentity = {

@@ -14,3 +14,11 @@ __pycache__/
 *.log
 .DS_Store
 .tmp_*
+
+# 宿主模拟器的临时配置目录（含测试写出的 purge_bindings.json）
+.sim_config/
+
+# 探针与网络测试临时文件
+_probe.txt
+sim_system_*.txt
+.operit/
