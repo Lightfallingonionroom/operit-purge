@@ -56,6 +56,7 @@ for (const name of [
     "registerChatViewHook", "registerInputMenuTogglePlugin", "registerSystemPromptComposeHook",
     "registerPromptFinalizeHook", "registerPromptEstimateFinalizeHook", "registerToolboxUiModule",
     "registerPromptHistoryHook",
+    "registerPromptInputHook",
     "registerUiRoute", "registerNavigationEntry",
 ]) {
     global.ToolPkg[name] = (def) => {
@@ -97,6 +98,7 @@ t("registerToolPkg 全部注册成功", () => {
         "registerChatViewHook", "registerInputMenuTogglePlugin", "registerSystemPromptComposeHook",
         "registerPromptFinalizeHook", "registerPromptEstimateFinalizeHook", "registerToolboxUiModule",
     "registerPromptHistoryHook",
+    "registerPromptInputHook",
     ]) {
         assert.ok(apis.includes(want), `缺 ${want}`);
     }

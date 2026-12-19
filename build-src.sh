@@ -37,7 +37,7 @@ find dist -name '*.js' | sort
 
 echo "== 跑测试 =="
 node operit2-src/test-e2e.js >/dev/null
-for t in test.js test-host.js test-integrity.js test-exclusive.js test-migrate.js test-rebrand.js test-real.js; do
+for t in test.js test-host.js test-integrity.js test-exclusive.js test-migrate.js test-rebrand.js test-real.js test-input.js test-prefill.js; do
   node "$t" >/dev/null
   printf '  ok  %s\n' "$t"
 done

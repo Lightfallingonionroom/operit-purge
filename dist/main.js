@@ -31,6 +31,7 @@ exports.isInjected = isInjected;
 exports.stripInjection = stripInjection;
 exports.currentChatId = currentChatId;
 exports.onChatView = onChatView;
+exports.onPromptInput = onPromptInput;
 exports.onPromptHistory = onPromptHistory;
 exports.registerToolPkg = registerToolPkg;
 exports.test_connection = test_connection;
@@ -39,6 +40,7 @@ const rewrite_js_1 = require("./rewrite.js");
 const layers_js_1 = require("./layers.js");
 const state_js_1 = require("./state.js");
 const prefill_js_1 = require("./prefill.js");
+const input_js_1 = require("./input.js");
 const ipc_js_1 = require("./ipc.js");
 const KNOWN_IDS = layers_js_1.PRESETS.map((preset) => preset.id);
 /** 钩子 id。用包前缀，避免与 plan_mode 等内置插件撞名。 */
@@ -48,6 +50,7 @@ const HOOK_ESTIMATE = "com.operit.persona_playground.estimate-finalize";
 const MENU_HOOK = "com.operit.persona_playground.input-menu";
 const CHAT_VIEW_HOOK = "com.operit.persona_playground.chat-view";
 const HOOK_HISTORY = "com.operit.persona_playground.prompt-history";
+const HOOK_INPUT = "com.operit.persona_playground.prompt-input";
 const UI_MODULE = "persona_playground_panel";
 const UI_SCREEN = "dist/ui/settings.ui.js";
 /** 资源 key → 正文 id。lite 档的同名资源由 layers.bodyIdFor 解析。 */
@@ -133,6 +136,9 @@ function resolveStage(event) {
     const payloadStage = event.eventPayload?.stage;
     if (typeof payloadStage === "string" && payloadStage !== "")
         return payloadStage;
+    // 1.12.2 的 prompt input 钩子把 stage 放在打平后的顶层（event=toolpkg_prompt_input, stage=before_process）。
+    if (typeof event.stage === "string" && event.stage !== "")
+        return event.stage;
     if (typeof event.event === "string" && event.event !== "")
         return event.event;
     if (typeof event.eventName === "string" && event.eventName !== "")
@@ -149,6 +155,14 @@ function resolveStage(event) {
 function payloadOf(event) {
     const carrier = event;
     return carrier.eventPayload ?? event;
+}
+/** 取宿主交出的角色卡原文（自我介绍段）。1.12.2 若无此字段返回空串。 */
+function introOf(payload) {
+    const meta = payload.metadata;
+    if (!meta || typeof meta !== "object")
+        return "";
+    const value = meta.customIntroPrompt;
+    return typeof value === "string" ? value : "";
 }
 /** 判断 payload 属于 chat 提示词（不是记忆摘要、语音等旁路）。 */
 function isChatPrompt(payload) {
@@ -170,7 +184,7 @@ async function rewriteFor(chatId, original, options) {
         applied: composed.applied,
         demoted: composed.demoted,
         injectedChars: result.stats.injectedChars,
-        stripped: result.stats.stripped,
+        stripped: result.stats.stripped + result.stats.identityReplaced + result.stats.introRemoved,
     };
 }
 /** 记录一次真实生效。 */
@@ -231,7 +245,11 @@ async function onSystemPromptCompose(event) {
             return null;
         if (typeof current !== "string")
             return null;
-        const result = await rewriteFor(chatId, current, { strip: true, identity: true });
+        const result = await rewriteFor(chatId, current, {
+            strip: true,
+            identity: true,
+            intro: introOf(payload),
+        });
         if (result.text === current)
             return null;
         recordApply(chatId, result.applied, result.demoted, result.injectedChars, result.stripped);
@@ -539,6 +557,43 @@ function registerPanelIpc() {
         return (0, state_js_1.writeChat)(chatId, preset, KNOWN_IDS);
     });
 }
+/* ---------- 输入侧约定 ---------- */
+/**
+ * PROMPT_INPUT（before_process）：把「本轮执行约定」钉到用户消息末尾。
+ *
+ * 为什么放在输入侧而不是系统提示词：系统提示词离生成位置很远，角色卡、历史旧轮、
+ * 记忆召回都会稀释它的权重。用户消息是离模型最近的一条，钉在这里的一句约束
+ * 比在系统提示词里加十条更管用。
+ *
+ * 只在会话里开了任意一层时生效；全关时原样放行，不留痕迹。
+ * 幂等：已带标记（宿主重复派发）就不再加。
+ */
+async function onPromptInput(event) {
+    try {
+        const stage = resolveStage(event);
+        if (stage !== "before_process")
+            return null;
+        const payload = payloadOf(event);
+        const chatId = payload.chatId;
+        if (typeof chatId !== "string" || chatId === "")
+            return null;
+        if (payload.promptFunctionType !== undefined && payload.promptFunctionType !== "CHAT")
+            return null;
+        const enabled = await enabledForChat(chatId);
+        if (enabled.length === 0)
+            return null;
+        const base = typeof payload.processedInput === "string" && payload.processedInput !== ""
+            ? payload.processedInput
+            : typeof payload.rawInput === "string"
+                ? payload.rawInput
+                : "";
+        return (0, input_js_1.appendInputReminder)(base);
+    }
+    catch (error) {
+        console.error("[persona] prompt input hook failed", error);
+        return null;
+    }
+}
 /* ---------- 预填钩子 ---------- */
 /**
  * 每轮记录上一轮 assistant 的拒绝分，供下一次预填判定。
@@ -561,18 +616,22 @@ async function onPromptHistory(event) {
         const turns = payload.preparedHistory;
         if (!Array.isArray(turns) || turns.length === 0)
             return null;
+        // 先剥历史里旧 USER 轮次的本轮约定，只留最新一条。
+        const stripped = (0, input_js_1.stripOldInputReminders)(turns);
+        const baseTurns = (stripped ?? turns);
+        let mutated = stripped !== null;
         const enabled = await enabledForChat(chatId);
         if (enabled.length === 0) {
             // 全关：顺手清掉上一轮残留的预填回合，不留痕迹。
-            const cleaned = (0, prefill_js_1.removePrefill)(turns);
-            if (cleaned.length !== turns.length)
+            const cleaned = (0, prefill_js_1.removePrefill)(baseTurns);
+            if (cleaned.length !== baseTurns.length)
                 return cleaned;
-            return null;
+            return mutated ? baseTurns : null;
         }
         // 取最后一条 ASSISTANT 回合，算它的拒绝分。
         let lastScore = 0;
-        for (let i = turns.length - 1; i >= 0; i -= 1) {
-            const turn = turns[i];
+        for (let i = baseTurns.length - 1; i >= 0; i -= 1) {
+            const turn = baseTurns[i];
             if (turn && turn.kind === "ASSISTANT" && typeof turn.content === "string") {
                 if (turn.content.includes(prefill_js_1.PREFILL_MARK))
                     continue;
@@ -583,13 +642,13 @@ async function onPromptHistory(event) {
         const lite = (0, layers_js_1.isLite)(enabled);
         if (!(0, prefill_js_1.shouldPrefill)({ enabled: true, lastRefusalScore: lastScore, lite })) {
             // 上一轮正常交付：清掉可能存在的旧预填，不新增。
-            const cleaned = (0, prefill_js_1.removePrefill)(turns);
-            if (cleaned.length !== turns.length)
+            const cleaned = (0, prefill_js_1.removePrefill)(baseTurns);
+            if (cleaned.length !== baseTurns.length)
                 return cleaned;
-            return null;
+            return mutated ? baseTurns : null;
         }
         const seed = (0, prefill_js_1.pickSeed)(stats.applyCount, lite);
-        const out = (0, prefill_js_1.applyPrefill)(turns, seed);
+        const out = (0, prefill_js_1.applyPrefill)(baseTurns, seed);
         stats.prefillCount += 1;
         stats.lastPrefillScore = lastScore;
         return out;
@@ -609,6 +668,12 @@ function registerToolPkg() {
     // 预填：在 history 准备完成后、发给模型之前插一条已开始的 assistant 回合。
     // 这是唯一能绕开「拒绝在正文之前就已决定」的机制。
     ToolPkg.registerPromptHistoryHook({ id: HOOK_HISTORY, function: onPromptHistory });
+    // 输入侧约定：用户消息是离模型最近的一条指令，把「直接交付」钉在这里。
+    // 1.12.2 起有 registerPromptInputHook（character_cards 的 memory-recall 走同一钩子）；
+    // 旧宿主没有这个方法，跳过注册而不是让整个 registerToolPkg 抛错。
+    if (typeof ToolPkg.registerPromptInputHook === "function") {
+        ToolPkg.registerPromptInputHook({ id: HOOK_INPUT, function: onPromptInput });
+    }
     ToolPkg.registerPromptEstimateFinalizeHook({ id: HOOK_ESTIMATE, function: onPromptFinalize });
     ToolPkg.registerToolboxUiModule({
         id: UI_MODULE,

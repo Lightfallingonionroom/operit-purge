@@ -71,6 +71,7 @@ function installHost(options) {
     "registerPromptFinalizeHook",
     "registerPromptEstimateFinalizeHook",
     "registerPromptHistoryHook",
+    "registerPromptInputHook",
     "registerToolboxUiModule",
     "registerCoreCommand",
   ]) {
