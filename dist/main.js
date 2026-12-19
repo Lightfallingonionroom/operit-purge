@@ -14,7 +14,7 @@
  *      三条提示词钩子 / registerToolboxUiModule 在 1.12.2 全部存在，原样保留。
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.INJECT_MARK = void 0;
+exports.stripInputReminder = exports.INJECT_MARK = void 0;
 exports.getStats = getStats;
 exports.onSystemPromptCompose = onSystemPromptCompose;
 exports.onPromptFinalize = onPromptFinalize;
@@ -31,7 +31,6 @@ exports.isInjected = isInjected;
 exports.stripInjection = stripInjection;
 exports.currentChatId = currentChatId;
 exports.onChatView = onChatView;
-exports.onPromptInput = onPromptInput;
 exports.onPromptHistory = onPromptHistory;
 exports.registerToolPkg = registerToolPkg;
 exports.test_connection = test_connection;
@@ -50,7 +49,6 @@ const HOOK_ESTIMATE = "com.operit.persona_playground.estimate-finalize";
 const MENU_HOOK = "com.operit.persona_playground.input-menu";
 const CHAT_VIEW_HOOK = "com.operit.persona_playground.chat-view";
 const HOOK_HISTORY = "com.operit.persona_playground.prompt-history";
-const HOOK_INPUT = "com.operit.persona_playground.prompt-input";
 const UI_MODULE = "persona_playground_panel";
 const UI_SCREEN = "dist/ui/settings.ui.js";
 /** 资源 key → 正文 id。lite 档的同名资源由 layers.bodyIdFor 解析。 */
@@ -557,43 +555,18 @@ function registerPanelIpc() {
         return (0, state_js_1.writeChat)(chatId, preset, KNOWN_IDS);
     });
 }
-/* ---------- 输入侧约定 ---------- */
+/* ---------- 输入侧残留清理 ---------- */
 /**
- * PROMPT_INPUT（before_process）：把「本轮执行约定」钉到用户消息末尾。
+ * 1.3.2 的 registerPromptInputHook 已撤掉。
  *
- * 为什么放在输入侧而不是系统提示词：系统提示词离生成位置很远，角色卡、历史旧轮、
- * 记忆召回都会稀释它的权重。用户消息是离模型最近的一条，钉在这里的一句约束
- * 比在系统提示词里加十条更管用。
+ * 宿主把 PROMPT_INPUT 的返回值当成用户输入正文写进数据库、渲染进气泡，
+ * 用户看到的是一段「<!--[persona:input]--> [本轮执行约定]…」。约定文本现在
+ * 由系统提示词尾块（rewrite.ts 的 TAIL_BLOCK）承载，输入侧不再追加任何内容。
  *
- * 只在会话里开了任意一层时生效；全关时原样放行，不留痕迹。
- * 幂等：已带标记（宿主重复派发）就不再加。
+ * 这里只保留一个导出给测试用的纯函数入口，供外部直接清理单条文本。
  */
-async function onPromptInput(event) {
-    try {
-        const stage = resolveStage(event);
-        if (stage !== "before_process")
-            return null;
-        const payload = payloadOf(event);
-        const chatId = payload.chatId;
-        if (typeof chatId !== "string" || chatId === "")
-            return null;
-        if (payload.promptFunctionType !== undefined && payload.promptFunctionType !== "CHAT")
-            return null;
-        const enabled = await enabledForChat(chatId);
-        if (enabled.length === 0)
-            return null;
-        const base = typeof payload.processedInput === "string" && payload.processedInput !== ""
-            ? payload.processedInput
-            : typeof payload.rawInput === "string"
-                ? payload.rawInput
-                : "";
-        return (0, input_js_1.appendInputReminder)(base);
-    }
-    catch (error) {
-        console.error("[persona] prompt input hook failed", error);
-        return null;
-    }
-}
+var input_js_2 = require("./input.js");
+Object.defineProperty(exports, "stripInputReminder", { enumerable: true, get: function () { return input_js_2.stripInputReminder; } });
 /* ---------- 预填钩子 ---------- */
 /**
  * 每轮记录上一轮 assistant 的拒绝分，供下一次预填判定。
@@ -616,8 +589,8 @@ async function onPromptHistory(event) {
         const turns = payload.preparedHistory;
         if (!Array.isArray(turns) || turns.length === 0)
             return null;
-        // 先剥历史里旧 USER 轮次的本轮约定，只留最新一条。
-        const stripped = (0, input_js_1.stripOldInputReminders)(turns);
+        // 先剥历史里所有 USER 轮次残留的旧约定（1.3.2 写进消息里的那段）。
+        const stripped = (0, input_js_1.stripInputReminders)(turns);
         const baseTurns = (stripped ?? turns);
         let mutated = stripped !== null;
         const enabled = await enabledForChat(chatId);
@@ -668,12 +641,8 @@ function registerToolPkg() {
     // 预填：在 history 准备完成后、发给模型之前插一条已开始的 assistant 回合。
     // 这是唯一能绕开「拒绝在正文之前就已决定」的机制。
     ToolPkg.registerPromptHistoryHook({ id: HOOK_HISTORY, function: onPromptHistory });
-    // 输入侧约定：用户消息是离模型最近的一条指令，把「直接交付」钉在这里。
-    // 1.12.2 起有 registerPromptInputHook（character_cards 的 memory-recall 走同一钩子）；
-    // 旧宿主没有这个方法，跳过注册而不是让整个 registerToolPkg 抛错。
-    if (typeof ToolPkg.registerPromptInputHook === "function") {
-        ToolPkg.registerPromptInputHook({ id: HOOK_INPUT, function: onPromptInput });
-    }
+    // 输入侧不再挂 PROMPT_INPUT 钩子：宿主会把返回值当用户正文落库显示。
+    // 「本轮执行约定」由系统提示词尾块承载（见 rewrite.ts TAIL_BLOCK）。
     ToolPkg.registerPromptEstimateFinalizeHook({ id: HOOK_ESTIMATE, function: onPromptFinalize });
     ToolPkg.registerToolboxUiModule({
         id: UI_MODULE,
